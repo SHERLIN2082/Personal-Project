@@ -1,0 +1,16 @@
+{
+  "@@locale": "en",
+  "appTitle": "Christmas Wonderland",
+  "signInWithGoogle": "Sign in with Google",
+  "useOfficeEmail": "Please sign in with your office email",
+  "navVillage": "Village",
+  "navMyChild": "My Child",
+  "navMail": "Mail",
+  "navMissions": "Missions",
+  "navMore": "More",
+  "pickChildCta": "Pick my Secret Santa child",
+  "holdToUntie": "Hold ribbon to untie",
+  "confirmFinal": "This is final. You cannot change it.",
+  "retry": "Retry",
+  "logout": "Logout"
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "title": "Welcome to Christmas Wonderland!",
+    "body": "Complete your onboarding quiz to earn your first 50 North Pole points and help your Santa!",
+    "sortOrder": 1,
+    "isActive": true
+  },
+  {
+    "title": "Dream Gifts Cutoff",
+    "body": "Update your Dream Gifts wishlist before the cutoff so your Secret Santa knows what you love.",
+    "sortOrder": 2,
+    "isActive": true
+  }
+]

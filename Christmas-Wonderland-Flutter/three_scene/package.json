@@ -1,0 +1,15 @@
+{
+  "name": "wonderland-three-scene",
+  "private": true,
+  "description": "three.js backdrop for the Christmas Wonderland Flutter app. Builds into ../assets/three/.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2019 --legal-comments=none --outfile=../assets/three/wonderland.js",
+    "watch": "esbuild src/main.js --bundle --format=iife --target=es2019 --outfile=../assets/three/wonderland.js --watch"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

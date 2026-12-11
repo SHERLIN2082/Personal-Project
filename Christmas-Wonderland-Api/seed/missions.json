@@ -1,0 +1,12 @@
+[
+  { "category": "Kindness", "title": "Compliment Blizzard", "description": "Give three genuine compliments to three different colleagues today.", "pointsReward": 20 },
+  { "category": "Social", "title": "Cocoa Break", "description": "Invite someone you rarely talk to for a chai or coffee break.", "pointsReward": 25 },
+  { "category": "Creative", "title": "Desk Decorator", "description": "Add one festive touch to your desk: a paper snowflake, a mini tree, anything!", "pointsReward": 20 },
+  { "category": "Fun", "title": "Carol Hummer", "description": "Get a teammate to guess a Christmas song you hum in under 10 seconds.", "pointsReward": 15 },
+  { "category": "Kindness", "title": "Thank-You Elf", "description": "Send a heartfelt thank-you message to someone who helped you this year.", "pointsReward": 25 },
+  { "category": "Wellness", "title": "Snow Walk", "description": "Take a 10-minute walk outside (or a stretch break) and recharge.", "pointsReward": 15 },
+  { "category": "Social", "title": "Holiday Story", "description": "Share your favourite holiday memory with your team channel.", "pointsReward": 20 },
+  { "category": "Creative", "title": "Secret Note", "description": "Send your Secret Santa child an anonymous North Pole Mail with a riddle.", "pointsReward": 20 },
+  { "category": "Fun", "title": "Festive Fit", "description": "Wear something red, green or sparkly to work today.", "pointsReward": 20 },
+  { "category": "Kindness", "title": "Cookie Courier", "description": "Bring a treat to share with your floor or team.", "pointsReward": 30 }
+]

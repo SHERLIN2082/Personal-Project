@@ -1,0 +1,8 @@
+[
+  { "name": "Twinkle Rookie", "description": "Earned your first 25 North Pole points.", "pointsThreshold": 25 },
+  { "name": "Tinsel Trainee", "description": "Reached 75 points: the elves have noticed you.", "pointsThreshold": 75 },
+  { "name": "Reindeer Wrangler", "description": "Reached 150 points: Rudolph trusts you.", "pointsThreshold": 150 },
+  { "name": "Sleigh Navigator", "description": "Reached 250 points: you could fly the sleigh.", "pointsThreshold": 250 },
+  { "name": "Head Elf", "description": "Reached 400 points: the workshop runs on your cheer.", "pointsThreshold": 400 },
+  { "name": "Legend of the North Pole", "description": "Reached 600 points: Santa wants your autograph.", "pointsThreshold": 600 }
+]

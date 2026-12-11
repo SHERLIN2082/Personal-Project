@@ -1,0 +1,17 @@
+[
+  {
+    "screenKey": "village",
+    "tipText": "Tap 'Pick my Secret Santa child' when you're ready to draw from the ornament deck!",
+    "isActive": true
+  },
+  {
+    "screenKey": "mail",
+    "tipText": "No mail yet! Send an anonymous note to brighten someone's day.",
+    "isActive": true
+  },
+  {
+    "screenKey": "my_child",
+    "tipText": "Draw your Secret Santa child first to unlock their Dream Gifts and clues.",
+    "isActive": true
+  }
+]

@@ -1,0 +1,54 @@
+# Christmas Wonderland on the shared VM (next to grubbd).
+# Everything is namespaced "wonderland" so it never touches grubbd's
+# containers, network or volumes. grubbd uses host ports 3000 and 3306;
+# this API is published on 3100 and MySQL is NOT exposed to the internet
+# (only on 127.0.0.1:3307 for SSH tunnels).
+name: wonderland
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: wonderland-mysql
+    restart: unless-stopped
+    env_file: ./api.env
+    environment:
+      MYSQL_DATABASE: christmas_wonderland
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - wonderland_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [wonderland-network]
+
+  api:
+    build:
+      context: ./Christmas-Wonderland-Api
+      dockerfile: Dockerfile
+    image: wonderland-api:latest
+    container_name: wonderland-api
+    restart: unless-stopped
+    env_file: ./api.env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      TYPEORM_SYNC: "false"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${WONDERLAND_PORT:-3100}:3000"
+    networks: [wonderland-network]
+
+volumes:
+  wonderland_mysql_data:
+    name: wonderland_mysql_data
+
+networks:
+  wonderland-network:
+    name: wonderland-network

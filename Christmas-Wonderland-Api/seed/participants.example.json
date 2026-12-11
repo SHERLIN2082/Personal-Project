@@ -1,0 +1,5 @@
+[
+  { "category": "Employee", "empId": "101", "name": "Asha Raman", "email": "asha.raman@yourcompany.com" },
+  { "category": "Employee", "empId": "102", "name": "No Email Person", "email": "" },
+  { "category": "Intern", "empId": null, "name": "Ravi Kumar", "email": "ravi.kumar@yourcompany.com" }
+]

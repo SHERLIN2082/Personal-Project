@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+coverage/
+*.log
+.env.*
+!.env.example
+
+# Real employee list stays local (personal data); see seed/participants.example.json
+seed/participants.json
+*.xlsx

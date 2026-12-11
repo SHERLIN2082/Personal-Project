@@ -1,0 +1,10 @@
+[
+  { "questionText": "Which reindeer has the famous glowing red nose?", "optionsJson": ["Dasher", "Rudolph", "Comet", "Blitzen"], "correctOption": "Rudolph", "pointsReward": 10 },
+  { "questionText": "In which country did the tradition of the Christmas tree begin?", "optionsJson": ["Germany", "England", "Norway", "Canada"], "correctOption": "Germany", "pointsReward": 15 },
+  { "questionText": "How many gifts are given in total in 'The Twelve Days of Christmas'?", "optionsJson": ["78", "144", "364", "12"], "correctOption": "364", "pointsReward": 20 },
+  { "questionText": "What do people traditionally kiss under at Christmas?", "optionsJson": ["Holly", "Ivy", "Mistletoe", "Poinsettia"], "correctOption": "Mistletoe", "pointsReward": 10 },
+  { "questionText": "Which plum-filled cake is an Indian Christmas favourite?", "optionsJson": ["Kulkul", "Plum cake", "Neureos", "Bebinca"], "correctOption": "Plum cake", "pointsReward": 15 },
+  { "questionText": "What shape is a candy cane said to represent when turned upside down?", "optionsJson": ["The letter J", "A shepherd's crook", "A walking stick", "A hook for stockings"], "correctOption": "The letter J", "pointsReward": 15 },
+  { "questionText": "Which Christmas song was originally written for Thanksgiving?", "optionsJson": ["Jingle Bells", "Silent Night", "White Christmas", "Deck the Halls"], "correctOption": "Jingle Bells", "pointsReward": 20 },
+  { "questionText": "What is the name of the Grinch's dog?", "optionsJson": ["Max", "Buddy", "Rex", "Snowball"], "correctOption": "Max", "pointsReward": 10 }
+]

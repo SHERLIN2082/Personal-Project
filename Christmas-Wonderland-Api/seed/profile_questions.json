@@ -1,0 +1,23 @@
+[
+  {
+    "questionText": "What is your go-to hot drink on a chilly morning?",
+    "optionsJson": ["Filter Coffee", "Masala Chai", "Hot Chocolate", "Green Tea"],
+    "pointsReward": 15,
+    "sortOrder": 1,
+    "isActive": true
+  },
+  {
+    "questionText": "Which desk vibe describes you best?",
+    "optionsJson": ["Minimalist & Neat", "Plant & Mug Collector", "Gadgets Everywhere", "Cozy & Colorful"],
+    "pointsReward": 15,
+    "sortOrder": 2,
+    "isActive": true
+  },
+  {
+    "questionText": "Sweet or savory snacks?",
+    "optionsJson": ["Dark Chocolate", "Cookies & Brownies", "Spicy Chips & Nuts", "Fresh Fruit"],
+    "pointsReward": 20,
+    "sortOrder": 3,
+    "isActive": true
+  }
+]
