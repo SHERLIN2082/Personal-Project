@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:christmas_wonderland/providers/auth_provider.dart';
 import 'package:christmas_wonderland/scene/wonderland_backdrop.dart';
+import 'package:christmas_wonderland/screens/admin_activities_screen.dart';
 import 'package:christmas_wonderland/screens/admin_console_screen.dart';
+import 'package:christmas_wonderland/screens/admin_tasks_screen.dart';
 import 'package:christmas_wonderland/screens/advent_calendar_screen.dart';
 import 'package:christmas_wonderland/screens/dream_gifts_screen.dart';
 import 'package:christmas_wonderland/screens/grand_reveal_screen.dart';
@@ -34,6 +36,13 @@ void main() {
     ('dream gifts', const DreamGiftsScreen(), 'board games'),
     ('quiz', const OnboardingScreen(), 'Masala Chai'),
     ('admin', const AdminConsoleScreen(), 'Participants'),
+    ('my tasks', const Scaffold(body: MissionsScreen()), 'Decorate the pantry'),
+    ('admin tasks', const AdminTasksScreen(), '41 of 127 done'),
+    ('task detail', const TaskDetailScreen(taskId: 6), 'Cara Frost'),
+    ('new task form', const CreateTaskScreen(), 'Specific people'),
+    ('santa tasks on my child', const Scaffold(body: MyChildScreen()), 'Sing a carol at lunch'),
+    ('santa task label for child', const Scaffold(body: MissionsScreen()), 'From your Secret Santa'),
+    ('admin activities', const AdminActivitiesScreen(), 'Compliment Blizzard'),
   ];
 
   for (final (name, screen, expected) in cases) {
@@ -63,4 +72,29 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('admin console links to activities and tasks', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(FakeApiClient())],
+        child: MaterialApp(
+          theme: AppTheme.build(),
+          builder: (context, child) => WonderlandBackdrop(child: child!),
+          home: const AdminConsoleScreen(),
+        ),
+      ),
+    );
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    for (final label in ['Missions, news & trivia', 'Assign & track tasks']) {
+      await tester.scrollUntilVisible(find.text(label), 300, scrollable: find.byType(Scrollable).first);
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

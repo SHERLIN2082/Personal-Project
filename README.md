@@ -141,7 +141,10 @@ flutter build apk --release --dart-define=API_BASE_URL=https://your-api-domain.c
 - **Missions, Advent Calendar, Trivia, Guess your Santa** — earn points (each reward is claimable once, even with parallel taps).
 - **Hall of Fame** — leaderboard, podium, badges and your next badge.
 - **Grand Reveal** — locked countdown, then unwrap who your Santa was.
-- **Admin Console** — stats, manual reveal switch (audited), pick mappings.
+- **Secret Santa tasks** — on My Child, a Santa can set their child small tasks (10 points each, at most 5 unfinished at a time). The child sees them on the Missions tab as "From your Secret Santa", without the Santa's name.
+- **Activities (admin)** — add, edit and switch off daily missions, Village announcements and trivia questions from the Admin Console; nothing is deleted, so points already earned stay. Note: `npm run seed:content` updates rows whose title matches its JSON files, so re-running it resets edits made in the app to those seeded items.
+- **Tasks** — admins assign tasks to everyone, a group (Employees / Interns / Consultants) or chosen people, with points and an optional due date. Assignees see them at the top of the Missions tab, get an email, and earn the points once when they mark it done. Admins see who has and hasn't finished, and can withdraw a task.
+- **Admin Console** — only for people whose role is `admin` (set via `ADMIN_EMAILS`); hidden from everyone else and every `/admin` endpoint refuses non-admins. Stats, manual reveal switch (audited), pick mappings, tasks, and email reminders/broadcasts. Admins also keep every employee feature.
 
 ## 5. Manual Test Checklist
 

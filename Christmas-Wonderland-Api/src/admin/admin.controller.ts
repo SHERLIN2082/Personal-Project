@@ -54,6 +54,12 @@ export class AdminController {
     return result;
   }
 
+  /** Everyone, for the "assign to specific people" picker. */
+  @Get('participants')
+  async participants() {
+    return this.adminService.listParticipants();
+  }
+
   @Get('notify/summary')
   async notifySummary() {
     const pending = await this.notifications.pendingDrawers();

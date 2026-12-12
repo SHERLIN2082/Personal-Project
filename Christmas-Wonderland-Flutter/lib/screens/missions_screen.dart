@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_provider.dart';
 import '../scene/scene_controller.dart';
+import '../services/api_client.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
 
@@ -17,7 +18,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   bool _loading = true;
   String? _error;
   int? _completing;
+  int? _completingTask;
   List<Map<String, dynamic>> _missions = [];
+  List<Map<String, dynamic>> _tasks = [];
 
   @override
   void initState() {
@@ -27,14 +30,20 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
 
   Future<void> _load() async {
     setState(() {
-      _loading = _missions.isEmpty;
+      _loading = _missions.isEmpty && _tasks.isEmpty;
       _error = null;
     });
+    final api = ref.read(apiClientProvider);
     try {
-      final list = await ref.read(apiClientProvider).getTodayMissions();
+      // Tasks are optional: a failure there shouldn't hide the missions.
+      final results = await Future.wait([
+        api.getTodayMissions(),
+        api.getMyTasks().catchError((_) => <Map<String, dynamic>>[]),
+      ]);
       if (!mounted) return;
       setState(() {
-        _missions = list;
+        _missions = results[0];
+        _tasks = results[1];
         _loading = false;
       });
     } catch (_) {
@@ -61,6 +70,24 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     }
   }
 
+  Future<void> _completeTask(Map<String, dynamic> t) async {
+    setState(() => _completingTask = t['id'] as int);
+    try {
+      final pts = await ref.read(apiClientProvider).completeTask(t['id'] as int);
+      if (!mounted) return;
+      if (pts > 0) {
+        celebratePoints(context, ref, pts, label: 'Task complete!');
+      } else {
+        showFestiveSnack(context, 'Task marked as done. ✅');
+      }
+      await _load();
+    } on NetworkException catch (e) {
+      if (mounted) showFestiveSnack(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _completingTask = null);
+    }
+  }
+
   bool _isToday(Map<String, dynamic> m) => m['isToday'] == true;
   bool _isDone(Map<String, dynamic> m) => m['status'] == 'Rewarded';
 
@@ -75,7 +102,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   Widget _body() {
     if (_loading) return const OrnamentLoader(label: 'Elves are writing missions…');
     if (_error != null) return ErrorRetry(message: _error!, onRetry: _load);
-    if (_missions.isEmpty) {
+    if (_missions.isEmpty && _tasks.isEmpty) {
       return const EmptyState(
         emoji: '🚀',
         title: 'All quiet at the Pole',
@@ -87,6 +114,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     final past = _missions.where((m) => !_isToday(m)).toList();
     final done = _missions.where(_isDone).length;
     final earned = _missions.where(_isDone).fold<int>(0, (sum, m) => sum + ((m['pointsReward'] as num?)?.toInt() ?? 0));
+    final tasksDone = _tasks.where((t) => t['done'] == true).length;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -94,10 +122,10 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 110),
         children: [
-          Text('Daily Missions', style: DesignTokens.display(38)),
+          Text('Missions & Tasks', style: DesignTokens.display(38)),
           const SizedBox(height: 4),
           const Text(
-            'A new act of Christmas cheer every day.',
+            'Tasks from your admins, plus a new act of Christmas cheer every day.',
             style: TextStyle(color: DesignTokens.mutedText, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 14),
@@ -112,6 +140,25 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               ],
             ),
           ).animate().fadeIn().slideY(begin: 0.08),
+          if (_tasks.isNotEmpty) ...[
+            SectionTitle(
+              'Your tasks',
+              emoji: '📋',
+              trailing: Text(
+                '$tasksDone/${_tasks.length} done',
+                style: const TextStyle(color: DesignTokens.mutedText, fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (var i = 0; i < _tasks.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _TaskCard(
+                  task: _tasks[i],
+                  busy: _completingTask == _tasks[i]['id'],
+                  onComplete: _completingTask == null ? () => _completeTask(_tasks[i]) : null,
+                ),
+              ).animate().fadeIn(delay: (60 * i).ms).slideY(begin: 0.06),
+          ],
           if (today.isNotEmpty) ...[
             const SectionTitle('Today', emoji: '🌟'),
             for (final m in today)
@@ -257,6 +304,115 @@ class _TodayMission extends StatelessWidget {
               loading: busy,
               onPressed: onComplete,
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A task assigned by an admin.
+class _TaskCard extends StatelessWidget {
+  final Map<String, dynamic> task;
+  final bool busy;
+  final VoidCallback? onComplete;
+
+  const _TaskCard({required this.task, required this.busy, required this.onComplete});
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  static String _date(String iso) {
+    final d = DateTime.parse(iso).toLocal();
+    return '${d.day} ${_months[d.month - 1]}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final done = task['done'] == true;
+    final overdue = task['overdue'] == true;
+    final due = task['dueAt'] as String?;
+    final points = (task['pointsReward'] as num?)?.toInt() ?? 0;
+    final description = (task['description'] as String?) ?? '';
+
+    return FrostedCard(
+      accent: done ? DesignTokens.mint : (overdue ? DesignTokens.christmasRed : DesignTokens.ice),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  task['title'] as String? ?? '',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16.5,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                    color: done ? DesignTokens.mutedText : DesignTokens.creamText,
+                  ),
+                ),
+              ),
+              if (points > 0) Tag('+$points pts', icon: Icons.star_rounded),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            task['fromSanta'] == true ? '🎅 From your Secret Santa' : '📣 From the organisers',
+            style: TextStyle(
+              color: task['fromSanta'] == true ? DesignTokens.warmGold : DesignTokens.ice,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(description, style: const TextStyle(color: DesignTokens.mutedText, height: 1.4)),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: due == null
+                    ? const SizedBox.shrink()
+                    : Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Tag(
+                            overdue ? 'Overdue · ${_date(due)}' : 'Due ${_date(due)}',
+                            color: overdue ? DesignTokens.christmasRed : DesignTokens.ice,
+                            icon: Icons.event_rounded,
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              if (done)
+                const Row(
+                  children: [
+                    Icon(Icons.check_circle_rounded, color: DesignTokens.mint, size: 20),
+                    SizedBox(width: 6),
+                    Text('Done', style: TextStyle(color: DesignTokens.mint, fontWeight: FontWeight.w700)),
+                  ],
+                )
+              else
+                SizedBox(
+                  height: 40,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      minimumSize: const Size(0, 40),
+                      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: busy ? null : onComplete,
+                    icon: busy
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.task_alt_rounded, size: 18),
+                    label: const Text('Mark done'),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );

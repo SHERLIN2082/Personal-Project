@@ -71,6 +71,104 @@ class FakeApiClient extends ApiClient {
       };
 
   @override
+  Future<List<Map<String, dynamic>>> getMyTasks() async => [
+        {
+          'id': 7,
+          'fromSanta': true,
+          'title': 'Decorate the pantry',
+          'description': 'Bring one ornament for the pantry tree.',
+          'pointsReward': 25,
+          'dueAt': '2026-12-19T18:29:00.000Z',
+          'overdue': false,
+          'done': false,
+          'completedAt': null,
+          'createdAt': '2026-12-12T05:00:00.000Z',
+        },
+        {
+          'id': 6,
+          'title': 'Wear red on Friday',
+          'description': '',
+          'pointsReward': 30,
+          'dueAt': null,
+          'overdue': false,
+          'done': true,
+          'completedAt': '2026-12-12T06:00:00.000Z',
+          'createdAt': '2026-12-11T05:00:00.000Z',
+        },
+      ];
+
+  @override
+  Future<Map<String, dynamic>> getTasksForChild() async => {
+        'tasks': [
+          {
+            'id': 9,
+            'title': 'Sing a carol at lunch',
+            'description': '',
+            'dueAt': '2026-12-18T18:29:00.000Z',
+            'done': false,
+            'completedAt': null,
+            'createdAt': '2026-12-12T05:00:00.000Z',
+          },
+          {
+            'id': 8,
+            'title': 'Wear a Santa hat',
+            'description': '',
+            'dueAt': null,
+            'done': true,
+            'completedAt': '2026-12-12T07:00:00.000Z',
+            'createdAt': '2026-12-11T05:00:00.000Z',
+          },
+        ],
+        'pointsPerTask': 10,
+        'maxOpen': 5,
+        'canAddMore': true,
+      };
+
+  @override
+  Future<Map<String, dynamic>> adminGetActivities() async => {
+        'missions': [
+          {'id': 1, 'title': 'Compliment Blizzard', 'description': 'Give three compliments.', 'category': 'Kindness', 'pointsReward': 20, 'isActive': true},
+          {'id': 2, 'title': 'Cocoa Break', 'description': 'Share a cocoa.', 'category': 'Social', 'pointsReward': 15, 'isActive': false},
+        ],
+        'announcements': [
+          {'id': 1, 'title': 'Party on Friday', 'body': 'Cake at 4pm.', 'sortOrder': 0, 'isActive': true},
+        ],
+        'trivia': [
+          {'id': 1, 'questionText': 'Which reindeer has a red nose?', 'options': ['Dasher', 'Rudolph'], 'correctOption': 'Rudolph', 'pointsReward': 15, 'isActive': true},
+        ],
+      };
+
+  @override
+  Future<List<Map<String, dynamic>>> adminGetTasks() async => [
+        {
+          'id': 6,
+          'title': 'Wear red on Friday',
+          'description': '',
+          'pointsReward': 30,
+          'dueAt': '2026-12-19T18:29:00.000Z',
+          'audience': 'ALL',
+          'createdAt': '2026-12-11T05:00:00.000Z',
+          'assignees': 127,
+          'completed': 41,
+        },
+      ];
+
+  @override
+  Future<Map<String, dynamic>> adminGetTask(int id) async => {
+        'id': id,
+        'title': 'Wear red on Friday',
+        'description': 'Festive fit!',
+        'pointsReward': 30,
+        'dueAt': null,
+        'audience': 'PEOPLE',
+        'createdAt': '2026-12-11T05:00:00.000Z',
+        'people': [
+          {'id': 2, 'name': 'Bob Holly', 'category': 'Employee', 'done': true, 'completedAt': '2026-12-12T06:00:00.000Z'},
+          {'id': 3, 'name': 'Cara Frost', 'category': 'Intern', 'done': false, 'completedAt': null},
+        ],
+      };
+
+  @override
   Future<List<Map<String, dynamic>>> getTodayMissions() async => [
         {
           'id': 1,

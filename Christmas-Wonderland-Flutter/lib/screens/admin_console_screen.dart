@@ -6,6 +6,8 @@ import '../scene/scene_controller.dart';
 import '../services/api_client.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
+import 'admin_activities_screen.dart';
+import 'admin_tasks_screen.dart';
 
 class AdminConsoleScreen extends ConsumerStatefulWidget {
   const AdminConsoleScreen({super.key});
@@ -220,6 +222,58 @@ class _AdminConsoleScreenState extends ConsumerState<AdminConsoleScreen> {
               ),
             ),
           ],
+          const SectionTitle('Activities', emoji: '🎄'),
+          FrostedCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AdminActivitiesScreen()),
+            ),
+            child: const Row(
+              children: [
+                Text('🎄', style: TextStyle(fontSize: 30)),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Missions, news & trivia', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                      SizedBox(height: 2),
+                      Text(
+                        'Add, edit or switch off daily missions, Village announcements and trivia questions.',
+                        style: TextStyle(color: DesignTokens.mutedText, fontSize: 12.5, height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              ],
+            ),
+          ),
+          const SectionTitle('Tasks', emoji: '📋'),
+          FrostedCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AdminTasksScreen()),
+            ),
+            child: const Row(
+              children: [
+                Text('📋', style: TextStyle(fontSize: 30)),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Assign & track tasks', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                      SizedBox(height: 2),
+                      Text(
+                        'Give tasks to everyone, a group or specific people, and see who has finished.',
+                        style: TextStyle(color: DesignTokens.mutedText, fontSize: 12.5, height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              ],
+            ),
+          ),
           const SectionTitle('Email participants', emoji: '✉️'),
           FrostedCard(
             child: Column(

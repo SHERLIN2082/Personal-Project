@@ -186,6 +186,153 @@ class ApiClient {
     }
   }
 
+  // ── Tasks assigned by admins ──────────────────────────────────────────
+  Future<List<Map<String, dynamic>>> getMyTasks() async {
+    try {
+      final res = await _dio.get<List<dynamic>>('/tasks');
+      return (res.data ?? []).cast<Map<String, dynamic>>();
+    } on DioException {
+      throw NetworkException('Failed to load tasks.');
+    }
+  }
+
+  Future<int> completeTask(int id) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>('/tasks/$id/complete');
+      return (res.data?['pointsAwarded'] as int?) ?? 0;
+    } on DioException catch (e) {
+      throw NetworkException(_message(e) ?? 'Failed to complete task.');
+    }
+  }
+
+  // ── Secret Santa → child tasks ────────────────────────────────────────
+  /// `{tasks: [...], pointsPerTask, maxOpen, canAddMore}`.
+  Future<Map<String, dynamic>> getTasksForChild() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/tasks/for-child');
+      return res.data ?? {};
+    } on DioException catch (e) {
+      throw NetworkException(_message(e) ?? 'Failed to load tasks.');
+    }
+  }
+
+  Future<void> createTaskForChild({required String title, String description = '', DateTime? dueAt}) async {
+    try {
+      await _dio.post<void>('/tasks/for-child', data: {
+        'title': title,
+        if (description.isNotEmpty) 'description': description,
+        if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
+      });
+    } on DioException catch (e) {
+      throw NetworkException(_message(e) ?? 'Couldn\'t set the task.');
+    }
+  }
+
+  Future<void> withdrawTaskForChild(int id) async {
+    try {
+      await _dio.delete<void>('/tasks/for-child/$id');
+    } on DioException catch (e) {
+      throw NetworkException(_message(e) ?? 'Couldn\'t remove the task.');
+    }
+  }
+
+  // ── Admin: activities (missions, announcements, trivia) ───────────────
+  /// `{missions: [...], announcements: [...], trivia: [...]}`, including switched-off ones.
+  Future<Map<String, dynamic>> adminGetActivities() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/admin/activities');
+      return res.data ?? {};
+    } on DioException {
+      throw NetworkException('Failed to load activities.');
+    }
+  }
+
+  /// [kind] is `missions`, `announcements` or `trivia`; omit [id] to add a new one.
+  Future<void> adminSaveActivity(String kind, Map<String, dynamic> data, {int? id}) async {
+    try {
+      if (id == null) {
+        await _dio.post<void>('/admin/activities/$kind', data: data);
+      } else {
+        await _dio.put<void>('/admin/activities/$kind/$id', data: data);
+      }
+    } on DioException catch (e) {
+      throw NetworkException(_message(e) ?? 'Couldn\'t save it.');
+    }
+  }
+
+  Future<void> adminSetActivityActive(String kind, int id, bool isActive) async {
+    try {
+      await _dio.patch<void>('/admin/activities/$kind/$id/active', data: {'isActive': isActive});
+    } on DioException {
+      throw NetworkException('Couldn\'t update it.');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> adminGetTasks() async {
+    try {
+      final res = await _dio.get<List<dynamic>>('/admin/tasks');
+      return (res.data ?? []).cast<Map<String, dynamic>>();
+    } on DioException {
+      throw NetworkException('Failed to load tasks.');
+    }
+  }
+
+  Future<Map<String, dynamic>> adminGetTask(int id) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/admin/tasks/$id');
+      return res.data ?? {};
+    } on DioException {
+      throw NetworkException('Failed to load the task.');
+    }
+  }
+
+  /// Returns `{id, assignees, emailed}`.
+  Future<Map<String, dynamic>> adminCreateTask({
+    required String title,
+    required String description,
+    required int pointsReward,
+    DateTime? dueAt,
+    required String audience,
+    List<int>? participantIds,
+    bool notify = true,
+  }) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/admin/tasks',
+        data: {
+          'title': title,
+          'description': description,
+          'pointsReward': pointsReward,
+          if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
+          'audience': audience,
+          if (participantIds != null) 'participantIds': participantIds,
+          'notify': notify,
+        },
+      );
+      return res.data ?? {};
+    } on DioException catch (e) {
+      throw NetworkException(_message(e) ?? 'Couldn\'t create the task.');
+    }
+  }
+
+  Future<void> adminWithdrawTask(int id) async {
+    try {
+      await _dio.delete<void>('/admin/tasks/$id');
+    } on DioException {
+      throw NetworkException('Couldn\'t withdraw the task.');
+    }
+  }
+
+  /// Everyone, for picking specific people: `[{id, name, category, hasEmail}]`.
+  Future<List<Map<String, dynamic>>> adminGetParticipants() async {
+    try {
+      final res = await _dio.get<List<dynamic>>('/admin/participants');
+      return (res.data ?? []).cast<Map<String, dynamic>>();
+    } on DioException {
+      throw NetworkException('Failed to load participants.');
+    }
+  }
+
   Future<Map<String, dynamic>> getHallOfFame() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/hall-of-fame');

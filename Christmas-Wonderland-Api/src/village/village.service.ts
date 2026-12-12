@@ -7,6 +7,7 @@ import { MailMessage } from '../entities/mail-message.entity';
 import { Wishlist } from '../entities/wishlist.entity';
 import { GamesService } from '../games/games.service';
 import { PointsService } from '../points/points.service';
+import { TasksService } from '../tasks/tasks.service';
 import { EventConfig } from '../entities/event-config.entity';
 import { Participant } from '../entities/participant.entity';
 import { Pick } from '../entities/pick.entity';
@@ -36,6 +37,7 @@ export class VillageService {
     private readonly wishlistRepo: Repository<Wishlist>,
     private readonly pointsService: PointsService,
     private readonly gamesService: GamesService,
+    private readonly tasksService: TasksService,
   ) {}
 
   /**
@@ -75,6 +77,7 @@ export class VillageService {
       activity,
       adventOpenedToday,
       triviaRemaining,
+      tasksPending,
     ] = await Promise.all([
       this.eventRepo.findOne({ where: {} }),
       this.announcementRepo.find({
@@ -91,6 +94,7 @@ export class VillageService {
       this.recentActivity(now),
       this.gamesService.adventOpenedToday(user.id),
       this.gamesService.triviaRemaining(user.id),
+      this.tasksService.pendingCount(user.id),
     ]);
     const [rank, { nextBadge }] = await Promise.all([
       this.pointsService.rankFor(points),
@@ -140,7 +144,7 @@ export class VillageService {
         totalCount,
         percentage,
       },
-      games: { adventOpenedToday, triviaRemaining },
+      games: { adventOpenedToday, triviaRemaining, tasksPending },
       activity,
       announcements: announcements.map((a) => ({
         id: a.id,

@@ -9,6 +9,7 @@ import { MailMessage } from '../entities/mail-message.entity';
 import { Wishlist } from '../entities/wishlist.entity';
 import { GamesModule } from '../games/games.module';
 import { PointsModule } from '../points/points.module';
+import { TasksModule } from '../tasks/tasks.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ProfileAnswer } from '../entities/profile-answer.entity';
 import { ProfileQuestion } from '../entities/profile-question.entity';
@@ -29,6 +30,7 @@ import { VillageService } from './village.service';
       ProfileAnswer,
     ]),
     PointsModule,
+    TasksModule,
     NotificationsModule,
     GamesModule,
   ],

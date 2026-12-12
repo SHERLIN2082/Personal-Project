@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_provider.dart';
+import '../services/api_client.dart';
 import '../scene/scene_controller.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
@@ -161,6 +162,8 @@ class _MyChildScreenState extends ConsumerState<MyChildScreen> {
           )),
           const SectionTitle('Gift Progress', emoji: '🛷'),
           enter(_GiftTracker(status: _giftStatus, onChanged: _setStatus)),
+          SectionTitle('Tasks for ${name.split(' ').first}', emoji: '📋'),
+          enter(_ChildTasks(childName: name)),
           const SectionTitle('Dream Gifts', emoji: '💝'),
           enter(wishlist == null
               ? const _NoWishlist()
@@ -490,6 +493,254 @@ class _WishlistView extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+const _monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+String _day(String iso) {
+  final d = DateTime.parse(iso).toLocal();
+  return '${d.day} ${_monthNames[d.month - 1]}';
+}
+
+/// Tasks this Santa has set for their child. The child sees them on their
+/// Missions tab as "From your Secret Santa", without the Santa's name.
+class _ChildTasks extends ConsumerStatefulWidget {
+  final String childName;
+  const _ChildTasks({required this.childName});
+
+  @override
+  ConsumerState<_ChildTasks> createState() => _ChildTasksState();
+}
+
+class _ChildTasksState extends ConsumerState<_ChildTasks> {
+  Map<String, dynamic>? _data;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await ref.read(apiClientProvider).getTasksForChild();
+      if (mounted) setState(() => (_data = d, _failed = false));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _add() async {
+    final points = (_data?['pointsPerTask'] as num?)?.toInt() ?? 10;
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _NewChildTaskDialog(childName: widget.childName, points: points),
+    );
+    if (created == true && mounted) {
+      ref.read(sceneProvider.notifier).burst(3);
+      showFestiveSnack(context, 'Task sent! They\'ll see it as from their Secret Santa 🎅');
+      _load();
+    }
+  }
+
+  Future<void> _withdraw(Map<String, dynamic> t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove this task?'),
+        content: Text('“${t['title']}” will disappear from ${widget.childName.split(' ').first}\'s tasks.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(apiClientProvider).withdrawTaskForChild(t['id'] as int);
+      if (mounted) _load();
+    } on NetworkException catch (e) {
+      if (mounted) showFestiveSnack(context, e.message, error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return FrostedCard(
+        blur: false,
+        child: Row(
+          children: [
+            const Expanded(child: Text('Couldn\'t load your tasks.', style: TextStyle(color: DesignTokens.mutedText))),
+            TextButton(onPressed: _load, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+    final d = _data;
+    if (d == null) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    final tasks = ((d['tasks'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final points = (d['pointsPerTask'] as num?)?.toInt() ?? 10;
+    final maxOpen = (d['maxOpen'] as num?)?.toInt() ?? 5;
+    final canAdd = d['canAddMore'] == true;
+    final first = widget.childName.split(' ').first;
+
+    return FrostedCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Set little challenges for $first. Each one is worth $points points when they finish it, '
+            'and they won\'t know it\'s from you.',
+            style: const TextStyle(color: DesignTokens.mutedText, fontSize: 13, height: 1.4),
+          ),
+          if (tasks.isNotEmpty) const SizedBox(height: 8),
+          for (final t in tasks)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(
+                t['done'] == true ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                color: t['done'] == true ? DesignTokens.mint : Colors.white54,
+              ),
+              title: Text(
+                t['title'] as String? ?? '',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  decoration: t['done'] == true ? TextDecoration.lineThrough : null,
+                ),
+              ),
+              subtitle: Text(
+                t['done'] == true && t['completedAt'] != null
+                    ? 'Done ${_day(t['completedAt'] as String)} 🎉'
+                    : (t['dueAt'] != null ? 'Due ${_day(t['dueAt'] as String)}' : 'Not done yet'),
+                style: const TextStyle(color: DesignTokens.mutedText, fontSize: 12),
+              ),
+              trailing: t['done'] == true
+                  ? null
+                  : IconButton(
+                      tooltip: 'Remove',
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: () => _withdraw(t),
+                    ),
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: canAdd ? _add : null,
+            icon: const Icon(Icons.add_task_rounded),
+            label: Text(canAdd ? 'Set a task for $first' : '$maxOpen tasks waiting: wait for one to be done'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NewChildTaskDialog extends ConsumerStatefulWidget {
+  final String childName;
+  final int points;
+  const _NewChildTaskDialog({required this.childName, required this.points});
+
+  @override
+  ConsumerState<_NewChildTaskDialog> createState() => _NewChildTaskDialogState();
+}
+
+class _NewChildTaskDialogState extends ConsumerState<_NewChildTaskDialog> {
+  final _title = TextEditingController();
+  final _details = TextEditingController();
+  DateTime? _due;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _details.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDue() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _due ?? now.add(const Duration(days: 2)),
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 60)),
+    );
+    if (d != null) setState(() => _due = DateTime(d.year, d.month, d.day, 23, 59));
+  }
+
+  Future<void> _save() async {
+    setState(() => (_saving = true, _error = null));
+    try {
+      await ref.read(apiClientProvider).createTaskForChild(
+            title: _title.text.trim(),
+            description: _details.text.trim(),
+            dueAt: _due,
+          );
+      if (mounted) Navigator.pop(context, true);
+    } on NetworkException catch (e) {
+      if (mounted) setState(() => (_saving = false, _error = e.message));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('A task for ${widget.childName.split(' ').first}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _title,
+              autofocus: true,
+              maxLength: 150,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(hintText: 'e.g. Wear something sparkly tomorrow'),
+              onChanged: (_) => setState(() {}),
+            ),
+            TextField(
+              controller: _details,
+              maxLines: 3,
+              maxLength: 1000,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(hintText: 'Details (optional)'),
+            ),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: _pickDue,
+                  icon: const Icon(Icons.event_rounded),
+                  label: Text(_due == null ? 'Add a due date' : 'Due ${_day(_due!.toIso8601String())}'),
+                ),
+                const Spacer(),
+                Tag('+${widget.points} pts', icon: Icons.star_rounded),
+              ],
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_error!, style: const TextStyle(color: DesignTokens.christmasRed)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        ElevatedButton(
+          onPressed: _saving || _title.text.trim().isEmpty ? null : _save,
+          child: Text(_saving ? 'Sending…' : 'Send'),
+        ),
+      ],
     );
   }
 }

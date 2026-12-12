@@ -194,4 +194,12 @@ export class AdminService {
       };
     });
   }
+
+  async listParticipants() {
+    const rows = await this.dataSource.manager.find(Participant, {
+      select: ['id', 'name', 'category', 'email'],
+      order: { name: 'ASC' },
+    });
+    return rows.map((p) => ({ id: p.id, name: p.name, category: p.category, hasEmail: Boolean(p.email) }));
+  }
 }

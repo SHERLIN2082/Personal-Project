@@ -4,6 +4,7 @@ import * as path from 'path';
 import { dbSsl } from '../common/db-ssl';
 import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
 import { Announcement } from '../entities/announcement.entity';
+import { AdminTask } from '../entities/admin-task.entity';
 import { AuditLog } from '../entities/audit-log.entity';
 import { Badge } from '../entities/badge.entity';
 import { ElfTip } from '../entities/elf-tip.entity';
@@ -19,6 +20,7 @@ import { PointsTransaction } from '../entities/points-transaction.entity';
 import { ProfileAnswer } from '../entities/profile-answer.entity';
 import { ProfileQuestion } from '../entities/profile-question.entity';
 import { TriviaQuestion } from '../entities/trivia-question.entity';
+import { TaskAssignment } from '../entities/task-assignment.entity';
 import { Wishlist } from '../entities/wishlist.entity';
 
 /**
@@ -62,7 +64,7 @@ async function run() {
     entities: [
       Participant, Pick, AuditLog, EventConfig, Announcement, ProfileQuestion, ProfileAnswer,
       Wishlist, MailMessage, PointsTransaction, ElfTip, MissionTemplate, ParticipantMission,
-      GuessAttempt, Badge, TriviaQuestion, GiftTracker,
+      GuessAttempt, Badge, TriviaQuestion, GiftTracker, AdminTask, TaskAssignment,
     ],
     // Same convention as `npm run seed`: make sure every table exists.
     synchronize: true,

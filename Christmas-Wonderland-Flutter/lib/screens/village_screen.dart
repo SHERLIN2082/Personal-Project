@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/participant.dart';
 import '../providers/auth_provider.dart';
 import '../scene/scene_controller.dart';
 import '../theme/design_tokens.dart';
@@ -41,6 +42,18 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
     super.dispose();
   }
 
+  /// The role is cached at sign-in; refresh it from the server so a newly
+  /// added (or removed) admin sees the right menu without signing out.
+  void _syncRole(dynamic serverUser) {
+    if (serverUser is! Map) return;
+    final cached = ref.read(authProvider).user;
+    final role = serverUser['role'] as String?;
+    if (cached == null || role == null || role == cached.role) return;
+    ref.read(authProvider.notifier).refreshUser(
+          Participant(id: cached.id, name: cached.name, category: cached.category, role: role),
+        );
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = _data == null;
@@ -58,6 +71,7 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
         _data = data;
         _loading = false;
       });
+      _syncRole(data['user']);
     } catch (_) {
       if (!mounted) return;
       setState(() {

@@ -7,6 +7,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { Announcement } from './entities/announcement.entity';
+import { AdminTask } from './entities/admin-task.entity';
 import { AuditLog } from './entities/audit-log.entity';
 import { Badge } from './entities/badge.entity';
 import { ElfTip } from './entities/elf-tip.entity';
@@ -22,7 +23,10 @@ import { PointsTransaction } from './entities/points-transaction.entity';
 import { ProfileAnswer } from './entities/profile-answer.entity';
 import { ProfileQuestion } from './entities/profile-question.entity';
 import { TriviaQuestion } from './entities/trivia-question.entity';
+import { TaskAssignment } from './entities/task-assignment.entity';
 import { Wishlist } from './entities/wishlist.entity';
+import { TasksModule } from './tasks/tasks.module';
+import { ActivitiesModule } from './activities/activities.module';
 import { GamesModule } from './games/games.module';
 import { GiftTrackerModule } from './gift-tracker/gift-tracker.module';
 import { GuessModule } from './guess/guess.module';
@@ -69,6 +73,8 @@ import { WishlistModule } from './wishlist/wishlist.module';
           Badge,
           TriviaQuestion,
           GiftTracker,
+          AdminTask,
+          TaskAssignment,
         ],
         synchronize: config.get<string>('TYPEORM_SYNC', 'false') === 'true',
         charset: 'utf8mb4',
@@ -95,6 +101,8 @@ import { WishlistModule } from './wishlist/wishlist.module';
     GiftTrackerModule,
     RevealModule,
     PointsModule,
+    TasksModule,
+    ActivitiesModule,
   ],
   providers: [
     {

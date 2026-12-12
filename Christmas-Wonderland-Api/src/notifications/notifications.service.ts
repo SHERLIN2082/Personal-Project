@@ -8,6 +8,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { AdminTask } from '../entities/admin-task.entity';
+import { SANTA_TASK_POINTS } from '../tasks/santa-task.rules';
 import { AuditLog } from '../entities/audit-log.entity';
 import { EventConfig } from '../entities/event-config.entity';
 import { MailSenderRole } from '../entities/mail-message.entity';
@@ -52,6 +54,28 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   private firstName(name: string): string {
     return name.trim().split(/\s+/)[0] ?? name;
+  }
+
+  /** Tells a child their Secret Santa set them a task. Fire-and-forget. */
+  notifySantaTask(childId: number, title: string): void {
+    void (async () => {
+      const child = await this.participantRepo.findOne({ where: { id: childId } });
+      if (!child?.email) return;
+      await this.email.send(
+        child.email,
+        festiveEmail({
+          subject: '🎅 Your Secret Santa set you a task!',
+          emoji: '🎅',
+          heading: 'A task from your Secret Santa',
+          greetingName: this.firstName(child.name),
+          paragraphs: [
+            `Your Secret Santa has a little challenge for you: “${title}”.`,
+            `Complete it for ${SANTA_TASK_POINTS} points. You'll find it on the Missions tab.`,
+          ],
+          ...this.cta(),
+        }),
+      );
+    })().catch((e) => this.logger.error(`Santa task email failed: ${(e as Error).message}`));
   }
 
   // ── Reveal watcher: emails everyone once when the reveal time passes ──
@@ -197,6 +221,33 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         paragraphs: [
           'You haven\'t drawn your Secret Santa child yet. The mystery ornaments are going fast!',
           'Open Christmas Wonderland, pick an ornament from the deck and start planning a wonderful surprise.',
+        ],
+        ...this.cta(),
+      }),
+    );
+  }
+
+  // ── 5. New task from an admin ───────────────────────────────────────
+  async taskAssigned(actor: Actor, task: AdminTask, recipients: Participant[]) {
+    const due = task.dueAt
+      ? task.dueAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+      : null;
+    return this.startBulk('EMAIL_TASK', actor, async () => recipients, (p) =>
+      festiveEmail({
+        subject: `📋 New task: ${task.title}`,
+        emoji: '📋',
+        heading: task.title,
+        greetingName: this.firstName(p.name),
+        paragraphs: [
+          'The North Pole has a new task for you!',
+          ...(task.description ? [task.description] : []),
+          [
+            task.pointsReward > 0 ? `Worth ${task.pointsReward} points.` : '',
+            due ? `Due by ${due}.` : '',
+          ]
+            .filter(Boolean)
+            .join(' ') || 'Open the app to see the details.',
+          'You\'ll find it on the Missions tab. Mark it done when you\'ve finished.',
         ],
         ...this.cta(),
       }),
