@@ -1,19 +1,26 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('guess_attempts')
+@Schema({
+  collection: 'guess_attempts',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class GuessAttempt {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'participant_id', type: 'int' })
+  @Prop({ type: Number, required: true, index: true })
   participantId: number;
 
-  @Column({ name: 'guessed_participant_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   guessedParticipantId: number;
 
-  @Column({ name: 'is_correct', type: 'boolean' })
+  @Prop({ type: Boolean, required: true })
   isCorrect: boolean;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type GuessAttemptDocument = HydratedDocument<GuessAttempt>;
+export const GuessAttemptSchema = SchemaFactory.createForClass(GuessAttempt);

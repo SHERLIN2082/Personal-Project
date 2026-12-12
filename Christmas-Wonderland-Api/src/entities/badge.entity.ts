@@ -1,16 +1,20 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('badges')
+@Schema({ collection: 'badges' })
 export class Badge {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ type: 'varchar', length: 128 })
+  @Prop({ type: String, required: true, maxlength: 128 })
   name: string;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   description: string;
 
-  @Column({ name: 'points_threshold', type: 'int', default: 50 })
+  @Prop({ type: Number, default: 50 })
   pointsThreshold: number;
 }
+
+export type BadgeDocument = HydratedDocument<Badge>;
+export const BadgeSchema = SchemaFactory.createForClass(Badge);

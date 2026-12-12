@@ -1,34 +1,36 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  Index,
-} from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum MailSenderRole {
   SANTA = 'SANTA',
   CHILD = 'CHILD',
 }
 
-@Entity('mail_messages')
-@Index(['pickId', 'createdAt'])
+@Schema({
+  collection: 'mail_messages',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class MailMessage {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'pick_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   pickId: number;
 
-  @Column({ name: 'sender_role', type: 'enum', enum: MailSenderRole })
+  @Prop({ type: String, enum: MailSenderRole, required: true })
   senderRole: MailSenderRole;
 
-  @Column({ type: 'text' })
+  @Prop({ type: String, required: true })
   body: string;
 
-  @Column({ type: 'varchar', length: 32, nullable: true })
+  @Prop({ type: String, maxlength: 32, default: null })
   reaction: string | null;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type MailMessageDocument = HydratedDocument<MailMessage>;
+export const MailMessageSchema = SchemaFactory.createForClass(MailMessage);
+
+MailMessageSchema.index({ pickId: 1, createdAt: 1 });

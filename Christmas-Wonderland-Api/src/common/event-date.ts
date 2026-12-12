@@ -1,6 +1,3 @@
-import { EntityManager } from 'typeorm';
-import { Participant } from '../entities/participant.entity';
-
 export interface LocalDate {
   year: number;
   month: number; // 1-12
@@ -26,19 +23,4 @@ export function localDate(at: Date, timeZone = 'UTC'): LocalDate {
   }
   const [year, month, day] = iso.split('-').map(Number);
   return { year, month, day, iso };
-}
-
-/**
- * Serialises point-awarding work per participant (SELECT … FOR UPDATE on
- * their row), so double-taps can't claim the same reward twice.
- */
-export async function lockParticipant(
-  manager: EntityManager,
-  participantId: number,
-): Promise<void> {
-  await manager
-    .createQueryBuilder(Participant, 'p')
-    .setLock('pessimistic_write')
-    .where('p.id = :id', { id: participantId })
-    .getOne();
 }

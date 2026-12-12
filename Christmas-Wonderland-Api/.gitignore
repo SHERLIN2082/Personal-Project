@@ -9,3 +9,5 @@ coverage/
 # Real employee list stays local (personal data); see seed/participants.example.json
 seed/participants.json
 *.xlsx
+.vercel
+.env*

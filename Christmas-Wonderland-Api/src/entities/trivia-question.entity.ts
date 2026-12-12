@@ -1,25 +1,32 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('trivia_questions')
+@Schema({
+  collection: 'trivia_questions',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class TriviaQuestion {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'question_text', type: 'varchar', length: 500 })
+  @Prop({ type: String, required: true, maxlength: 500 })
   questionText: string;
 
-  @Column({ name: 'options_json', type: 'json' })
+  @Prop({ type: [String], required: true })
   optionsJson: string[];
 
-  @Column({ name: 'correct_option', type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   correctOption: string;
 
-  @Column({ name: 'points_reward', type: 'int', default: 15 })
+  @Prop({ type: Number, default: 15 })
   pointsReward: number;
 
-  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type TriviaQuestionDocument = HydratedDocument<TriviaQuestion>;
+export const TriviaQuestionSchema = SchemaFactory.createForClass(TriviaQuestion);

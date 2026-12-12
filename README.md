@@ -4,10 +4,10 @@ A closed, Christmas-themed Secret Santa mobile app for our company.
 
 ## Repository Layout
 
-- `Christmas-Wonderland-Api/` — NestJS (TypeScript) + TypeORM + MySQL 8 (InnoDB)
+- `Christmas-Wonderland-Api/` — NestJS (TypeScript) + Mongoose + MongoDB
 - `Christmas-Wonderland-Flutter/` — Flutter (Dart, null-safe, Android-first, iOS/web-ready)
   - `three_scene/` — source of the animated three.js North Pole backdrop (bundled into `assets/three/`)
-- `docker-compose.yml` — Backend + MySQL 8 services
+- `docker-compose.yml` — Backend + MongoDB 7 services
 
 ## 1. Google Cloud Console Setup (OAuth 2.0)
 
@@ -69,15 +69,15 @@ npm test
 
 ### Hosting on Google Cloud Run (Firebase project)
 
-The API runs on Cloud Run in your Firebase/Google Cloud project; the database is any MySQL-compatible host with TLS (e.g. TiDB Cloud's free tier).
+The API runs on Cloud Run in your Firebase/Google Cloud project; the database is MongoDB (e.g. MongoDB Atlas's free tier).
 
 1. In the Firebase console create a project and upgrade it to the **Blaze** plan (Cloud Run needs billing; set a budget alert).
-2. Create a free TiDB Cloud cluster and a database named `christmas_wonderland`; copy its connection string.
-3. Put it in `deploy/cloudrun.env` as `DATABASE_URL=mysql://USER:PASSWORD@HOST:4000/christmas_wonderland` (this file is gitignored and holds all production settings).
+2. Create a free MongoDB Atlas cluster and database named `christmas_wonderland`; copy its connection string.
+3. Put it in `deploy/cloudrun.env` as `MONGODB_URI=mongodb+srv://USER:PASSWORD@HOST/christmas_wonderland` (this file is gitignored and holds all production settings; `DATABASE_URL` is also supported).
 4. Install the gcloud CLI, run `gcloud auth login`, then:
 
 ```bash
-deploy/cloudrun-deploy.sh <your-project-id> --seed   # first time: creates tables + loads data
+deploy/cloudrun-deploy.sh <your-project-id> --seed   # first time: creates indexes + loads data
 deploy/cloudrun-deploy.sh <your-project-id>          # later updates
 ```
 

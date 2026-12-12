@@ -1,26 +1,28 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  Unique,
-} from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('profile_answers')
-@Unique(['participantId', 'questionId'])
+@Schema({
+  collection: 'profile_answers',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class ProfileAnswer {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'participant_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   participantId: number;
 
-  @Column({ name: 'question_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   questionId: number;
 
-  @Column({ name: 'answer_text', type: 'text' })
+  @Prop({ type: String, required: true })
   answerText: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type ProfileAnswerDocument = HydratedDocument<ProfileAnswer>;
+export const ProfileAnswerSchema = SchemaFactory.createForClass(ProfileAnswer);
+
+ProfileAnswerSchema.index({ participantId: 1, questionId: 1 }, { unique: true });

@@ -1,20 +1,20 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { GuessAttempt } from '../entities/guess-attempt.entity';
-import { Participant } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { ProfileAnswer } from '../entities/profile-answer.entity';
+import { MongooseModule } from '@nestjs/mongoose';
+import { GuessAttempt, GuessAttemptSchema } from '../entities/guess-attempt.entity';
+import { Participant, ParticipantSchema } from '../entities/participant.entity';
+import { Pick, PickSchema } from '../entities/pick.entity';
+import { PointsTransaction, PointsTransactionSchema } from '../entities/points-transaction.entity';
+import { ProfileAnswer, ProfileAnswerSchema } from '../entities/profile-answer.entity';
 import { GuessController } from './guess.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      Pick,
-      GuessAttempt,
-      ProfileAnswer,
-      PointsTransaction,
-      Participant,
+    MongooseModule.forFeature([
+      { name: Pick.name, schema: PickSchema },
+      { name: GuessAttempt.name, schema: GuessAttemptSchema },
+      { name: ProfileAnswer.name, schema: ProfileAnswerSchema },
+      { name: PointsTransaction.name, schema: PointsTransactionSchema },
+      { name: Participant.name, schema: ParticipantSchema },
     ]),
   ],
   controllers: [GuessController],

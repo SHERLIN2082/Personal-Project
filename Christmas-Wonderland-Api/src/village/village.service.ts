@@ -1,40 +1,40 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThan, Repository } from 'typeorm';
-import { Announcement } from '../entities/announcement.entity';
-import { ElfTip } from '../entities/elf-tip.entity';
-import { MailMessage } from '../entities/mail-message.entity';
-import { Wishlist } from '../entities/wishlist.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { Announcement, AnnouncementDocument } from '../entities/announcement.entity';
+import { ElfTip, ElfTipDocument } from '../entities/elf-tip.entity';
+import { EventConfig, EventConfigDocument } from '../entities/event-config.entity';
+import { MailMessage, MailMessageDocument } from '../entities/mail-message.entity';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
+import { ProfileAnswer, ProfileAnswerDocument } from '../entities/profile-answer.entity';
+import { ProfileQuestion, ProfileQuestionDocument } from '../entities/profile-question.entity';
+import { Wishlist, WishlistDocument } from '../entities/wishlist.entity';
 import { GamesService } from '../games/games.service';
 import { PointsService } from '../points/points.service';
 import { TasksService } from '../tasks/tasks.service';
-import { EventConfig } from '../entities/event-config.entity';
-import { Participant } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
-import { ProfileAnswer } from '../entities/profile-answer.entity';
-import { ProfileQuestion } from '../entities/profile-question.entity';
 
 @Injectable()
 export class VillageService {
   constructor(
-    @InjectRepository(EventConfig)
-    private readonly eventRepo: Repository<EventConfig>,
-    @InjectRepository(Announcement)
-    private readonly announcementRepo: Repository<Announcement>,
-    @InjectRepository(ElfTip)
-    private readonly elfTipRepo: Repository<ElfTip>,
-    @InjectRepository(Participant)
-    private readonly participantRepo: Repository<Participant>,
-    @InjectRepository(Pick)
-    private readonly pickRepo: Repository<Pick>,
-    @InjectRepository(ProfileQuestion)
-    private readonly questionRepo: Repository<ProfileQuestion>,
-    @InjectRepository(ProfileAnswer)
-    private readonly answerRepo: Repository<ProfileAnswer>,
-    @InjectRepository(MailMessage)
-    private readonly mailRepo: Repository<MailMessage>,
-    @InjectRepository(Wishlist)
-    private readonly wishlistRepo: Repository<Wishlist>,
+    @InjectModel(EventConfig.name)
+    private readonly eventModel: Model<EventConfigDocument>,
+    @InjectModel(Announcement.name)
+    private readonly announcementModel: Model<AnnouncementDocument>,
+    @InjectModel(ElfTip.name)
+    private readonly elfTipModel: Model<ElfTipDocument>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
+    @InjectModel(ProfileQuestion.name)
+    private readonly questionModel: Model<ProfileQuestionDocument>,
+    @InjectModel(ProfileAnswer.name)
+    private readonly answerModel: Model<ProfileAnswerDocument>,
+    @InjectModel(MailMessage.name)
+    private readonly mailModel: Model<MailMessageDocument>,
+    @InjectModel(Wishlist.name)
+    private readonly wishlistModel: Model<WishlistDocument>,
     private readonly pointsService: PointsService,
     private readonly gamesService: GamesService,
     private readonly tasksService: TasksService,
@@ -47,14 +47,14 @@ export class VillageService {
   private async recentActivity(now: Date) {
     const since = new Date(now.getTime() - 7 * 86400 * 1000);
     const [picks, mails, wishlists] = await Promise.all([
-      this.pickRepo.find({ where: { createdAt: MoreThan(since) }, order: { createdAt: 'DESC' }, take: 4 }),
-      this.mailRepo.find({ where: { createdAt: MoreThan(since) }, order: { createdAt: 'DESC' }, take: 3 }),
-      this.wishlistRepo.find({ where: { updatedAt: MoreThan(since) }, order: { updatedAt: 'DESC' }, take: 3 }),
+      this.pickModel.find({ createdAt: { $gt: since } }).sort({ createdAt: -1 }).limit(4).lean().exec(),
+      this.mailModel.find({ createdAt: { $gt: since } }).sort({ createdAt: -1 }).limit(3).lean().exec(),
+      this.wishlistModel.find({ updatedAt: { $gt: since } }).sort({ updatedAt: -1 }).limit(3).lean().exec(),
     ]);
     const items = [
-      ...picks.map((p) => ({ emoji: '🎁', text: 'An elf drew their Secret Santa child', at: p.createdAt })),
-      ...mails.map((m) => ({ emoji: '✉️', text: 'A secret letter flew through the North Pole', at: m.createdAt })),
-      ...wishlists.map((w) => ({ emoji: '💝', text: 'Someone polished their Dream Gifts', at: w.updatedAt })),
+      ...picks.map((p) => ({ emoji: '🎁', text: 'An elf drew their Secret Santa child', at: new Date(p.createdAt) })),
+      ...mails.map((m) => ({ emoji: '✉️', text: 'A secret letter flew through the North Pole', at: new Date(m.createdAt) })),
+      ...wishlists.map((w) => ({ emoji: '💝', text: 'Someone polished their Dream Gifts', at: new Date(w.updatedAt) })),
     ];
     return items
       .sort((a, b) => b.at.getTime() - a.at.getTime())
@@ -79,18 +79,19 @@ export class VillageService {
       triviaRemaining,
       tasksPending,
     ] = await Promise.all([
-      this.eventRepo.findOne({ where: {} }),
-      this.announcementRepo.find({
-        where: { isActive: true },
-        order: { sortOrder: 'ASC', id: 'ASC' },
-      }),
-      this.elfTipRepo.find({ where: { isActive: true } }),
-      this.participantRepo.count(),
-      this.pickRepo.count(),
-      this.pickRepo.findOne({ where: { pickerId: user.id } }),
+      this.eventModel.findOne().lean().exec(),
+      this.announcementModel
+        .find({ isActive: true })
+        .sort({ sortOrder: 1, id: 1 })
+        .lean()
+        .exec(),
+      this.elfTipModel.find({ isActive: true }).lean().exec(),
+      this.participantModel.countDocuments().exec(),
+      this.pickModel.countDocuments().exec(),
+      this.pickModel.findOne({ pickerId: user.id }).lean().exec(),
       this.pointsService.totalFor(user.id),
-      this.questionRepo.count({ where: { isActive: true } }),
-      this.answerRepo.count({ where: { participantId: user.id } }),
+      this.questionModel.countDocuments({ isActive: true }).exec(),
+      this.answerModel.countDocuments({ participantId: user.id }).exec(),
       this.recentActivity(now),
       this.gamesService.adventOpenedToday(user.id),
       this.gamesService.triviaRemaining(user.id),
@@ -101,8 +102,10 @@ export class VillageService {
       this.pointsService.badgeProgress(points),
     ]);
 
-    const secondsToReveal = event
-      ? Math.max(0, Math.floor((event.revealAt.getTime() - now.getTime()) / 1000))
+    const revealAt = event ? new Date(event.revealAt) : null;
+    const wishlistCutoffAt = event ? new Date(event.wishlistCutoffAt) : null;
+    const secondsToReveal = revealAt
+      ? Math.max(0, Math.floor((revealAt.getTime() - now.getTime()) / 1000))
       : 0;
 
     const percentage =
@@ -120,8 +123,8 @@ export class VillageService {
             eventName: event.eventName,
             timezone: event.timezone,
             giftBudget: event.giftBudget,
-            revealAt: event.revealAt.toISOString(),
-            wishlistCutoffAt: event.wishlistCutoffAt.toISOString(),
+            revealAt: revealAt!.toISOString(),
+            wishlistCutoffAt: wishlistCutoffAt!.toISOString(),
             instructionsText: event.instructionsText,
             isRevealed: event.isRevealed,
             secondsToReveal,

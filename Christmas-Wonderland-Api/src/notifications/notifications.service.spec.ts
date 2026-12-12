@@ -5,13 +5,24 @@ import { NotificationsService, REVEAL_EMAIL_ACTION } from './notifications.servi
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
+function chain(value: unknown) {
+  return {
+    sort: () => chain(value),
+    lean: () => chain(value),
+    exec: async () => value,
+  };
+}
+
 function setup() {
   const people = [
     { id: 1, name: 'Alice Frost', email: 'alice@x.test' },
     { id: 2, name: 'Bob Holly', email: 'bob@x.test' },
     { id: 3, name: 'Cara Snow', email: null },
   ];
+  const picks = [{ id: 1, pickerId: 1, receiverId: 2 }];
   const audit: { action: string }[] = [];
+  let nextAuditId = 1;
+
   const email = {
     enabled: true,
     send: jest.fn().mockResolvedValue(true),
@@ -20,28 +31,41 @@ function setup() {
       return { sent: rs.length, failed: 0 };
     }),
   };
-  const participantRepo = {
-    findOne: jest.fn(async ({ where: { id } }) => people.find((p) => p.id === id) ?? null),
-    find: jest.fn(async () => people),
-    createQueryBuilder: jest.fn(() => {
-      const qb = {
-        leftJoin: () => qb,
-        where: () => qb,
-        andWhere: () => qb,
-        orderBy: () => qb,
-        getMany: async () => [people[1]],
-      };
-      return qb;
+  const db = {
+    nextId: jest.fn(async () => nextAuditId++),
+  };
+  const participantModel = {
+    findOne: jest.fn(({ id }: { id: number }) =>
+      chain(people.find((p) => p.id === id) ?? null),
+    ),
+    find: jest.fn((filter?: { email?: unknown; id?: { $nin: number[] } }) => {
+      if (filter?.id?.$nin) {
+        const excluded = new Set(filter.id.$nin);
+        return chain(people.filter((p) => p.email !== null && !excluded.has(p.id)));
+      }
+      return chain(people);
     }),
   };
-  const auditRepo = {
-    findOne: jest.fn(async ({ where: { action } }) => audit.find((a) => a.action === action) ?? null),
-    create: (x: { action: string }) => x,
-    save: jest.fn(async (x: { action: string }) => (audit.push(x), x)),
+  const pickModel = {
+    distinct: jest.fn(() => ({
+      exec: async () => picks.map((pk) => pk.pickerId),
+    })),
+  };
+  const auditModel = {
+    findOne: jest.fn(({ action }: { action: string }) =>
+      chain(audit.find((a) => a.action === action) ?? null),
+    ),
+    create: jest.fn(async (x: { action: string }) => (audit.push(x), x)),
   };
   const config = { get: (k: string) => (k === 'APP_URL' ? 'https://wonderland.example' : undefined) };
   const svc = new NotificationsService(
-    email as never, config as never, participantRepo as never, {} as never, auditRepo as never, {} as never,
+    email as never,
+    config as never,
+    db as never,
+    participantModel as never,
+    pickModel as never,
+    auditModel as never,
+    {} as never,
   );
   return { svc, email, audit };
 }

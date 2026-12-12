@@ -1,9 +1,10 @@
 import { Body, Controller, Get, Put, Req, UseGuards } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectModel } from '@nestjs/mongoose';
 import { IsEnum } from 'class-validator';
-import { Repository } from 'typeorm';
+import { Model } from 'mongoose';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { GiftStatus, GiftTracker } from '../entities/gift-tracker.entity';
+import { DatabaseService } from '../database/database.service';
+import { GiftStatus, GiftTracker, GiftTrackerDocument } from '../entities/gift-tracker.entity';
 import { Participant } from '../entities/participant.entity';
 
 class UpdateGiftStatusDto {
@@ -15,15 +16,17 @@ class UpdateGiftStatusDto {
 @UseGuards(JwtAuthGuard)
 export class GiftTrackerController {
   constructor(
-    @InjectRepository(GiftTracker)
-    private readonly trackerRepo: Repository<GiftTracker>,
+    private readonly db: DatabaseService,
+    @InjectModel(GiftTracker.name)
+    private readonly trackerModel: Model<GiftTrackerDocument>,
   ) {}
 
   @Get()
   async getMyStatus(@Req() req: { user: Participant }) {
-    const tracker = await this.trackerRepo.findOne({
-      where: { pickerId: req.user.id },
-    });
+    const tracker = await this.trackerModel
+      .findOne({ pickerId: req.user.id })
+      .lean()
+      .exec();
     return { status: tracker?.status ?? GiftStatus.NOT_STARTED };
   }
 
@@ -32,14 +35,20 @@ export class GiftTrackerController {
     @Req() req: { user: Participant },
     @Body() dto: UpdateGiftStatusDto,
   ) {
-    let tracker = await this.trackerRepo.findOne({
-      where: { pickerId: req.user.id },
-    });
-    if (!tracker) {
-      tracker = this.trackerRepo.create({ pickerId: req.user.id });
+    const existing = await this.trackerModel
+      .findOne({ pickerId: req.user.id })
+      .exec();
+    if (existing) {
+      existing.status = dto.status;
+      await existing.save();
+      return { status: existing.status };
     }
-    tracker.status = dto.status;
-    await this.trackerRepo.save(tracker);
-    return { status: tracker.status };
+    const id = await this.db.nextId('gift_trackers');
+    const created = await this.trackerModel.create({
+      id,
+      pickerId: req.user.id,
+      status: dto.status,
+    });
+    return { status: created.status };
   }
 }

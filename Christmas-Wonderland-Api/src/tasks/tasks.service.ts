@@ -6,16 +6,16 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Not, Repository } from 'typeorm';
-import { lockParticipant } from '../common/event-date';
-import { AdminTask, TaskAudience } from '../entities/admin-task.entity';
-import { AuditLog } from '../entities/audit-log.entity';
-import { Participant, ParticipantCategory } from '../entities/participant.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { TaskAssignment, TaskStatus } from '../entities/task-assignment.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { DatabaseService } from '../database/database.service';
+import { AdminTask, AdminTaskDocument, TaskAudience } from '../entities/admin-task.entity';
+import { AuditLog, AuditLogDocument } from '../entities/audit-log.entity';
+import { Participant, ParticipantCategory, ParticipantDocument } from '../entities/participant.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
+import { PointsTransaction, PointsTransactionDocument } from '../entities/points-transaction.entity';
+import { TaskAssignment, TaskAssignmentDocument, TaskStatus } from '../entities/task-assignment.entity';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Pick } from '../entities/pick.entity';
 import { SANTA_MAX_OPEN_TASKS, SANTA_TASK_POINTS } from './santa-task.rules';
 import { CreateSantaTaskDto, CreateTaskDto } from './tasks.dto';
 
@@ -30,13 +30,19 @@ export class TasksService {
   private readonly logger = new Logger(TasksService.name);
 
   constructor(
-    private readonly dataSource: DataSource,
-    @InjectRepository(AdminTask)
-    private readonly taskRepo: Repository<AdminTask>,
-    @InjectRepository(TaskAssignment)
-    private readonly assignmentRepo: Repository<TaskAssignment>,
-    @InjectRepository(Participant)
-    private readonly participantRepo: Repository<Participant>,
+    private readonly db: DatabaseService,
+    @InjectModel(AdminTask.name)
+    private readonly taskModel: Model<AdminTaskDocument>,
+    @InjectModel(TaskAssignment.name)
+    private readonly assignmentModel: Model<TaskAssignmentDocument>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
+    @InjectModel(AuditLog.name)
+    private readonly auditModel: Model<AuditLogDocument>,
+    @InjectModel(PointsTransaction.name)
+    private readonly pointsModel: Model<PointsTransactionDocument>,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -44,20 +50,24 @@ export class TasksService {
   private async resolveTargets(dto: CreateTaskDto): Promise<Participant[]> {
     switch (dto.audience) {
       case TaskAudience.ALL:
-        return this.participantRepo.find({ order: { name: 'ASC' } });
+        return this.participantModel.find().sort({ name: 1 }).lean().exec();
       case TaskAudience.PEOPLE: {
         const ids = [...new Set(dto.participantIds ?? [])];
-        const people = await this.participantRepo.find({ where: { id: In(ids) } });
+        const people = await this.participantModel
+          .find({ id: { $in: ids } })
+          .lean()
+          .exec();
         if (people.length !== ids.length) {
           throw new BadRequestException('Some selected people no longer exist');
         }
         return people;
       }
       default:
-        return this.participantRepo.find({
-          where: { category: dto.audience as unknown as ParticipantCategory },
-          order: { name: 'ASC' },
-        });
+        return this.participantModel
+          .find({ category: dto.audience as unknown as ParticipantCategory })
+          .sort({ name: 1 })
+          .lean()
+          .exec();
     }
   }
 
@@ -66,31 +76,46 @@ export class TasksService {
     if (targets.length === 0) throw new BadRequestException('Nobody matches that audience');
     const dueAt = dto.dueAt ? new Date(dto.dueAt) : null;
 
-    const task = await this.dataSource.transaction(async (m) => {
-      const saved = await m.save(
-        AdminTask,
-        m.create(AdminTask, {
-          title: dto.title.trim(),
-          description: (dto.description ?? '').trim(),
-          pointsReward: dto.pointsReward,
-          dueAt,
-          audience: dto.audience,
-          createdById: admin.id,
-        }),
+    const task = await this.db.inTransaction(async (session) => {
+      const taskId = await this.db.nextId('admin_tasks', session);
+      const [saved] = await this.taskModel.create(
+        [
+          {
+            id: taskId,
+            title: dto.title.trim(),
+            description: (dto.description ?? '').trim(),
+            pointsReward: dto.pointsReward,
+            dueAt,
+            audience: dto.audience,
+            createdById: admin.id,
+          },
+        ],
+        { session },
       );
-      await m.insert(
-        TaskAssignment,
-        targets.map((p) => ({ taskId: saved.id, participantId: p.id })),
+
+      const assignStartId = await this.db.nextIds('task_assignments', targets.length, session);
+      await this.assignmentModel.insertMany(
+        targets.map((p, idx) => ({
+          id: assignStartId + idx,
+          taskId: saved.id,
+          participantId: p.id,
+        })),
+        { session },
       );
-      await m.save(
-        AuditLog,
-        m.create(AuditLog, {
-          actorId: admin.id,
-          actorEmail: admin.email ?? '',
-          action: `TASK_CREATED id=${saved.id} assignees=${targets.length}`,
-        }),
+
+      const auditId = await this.db.nextId('audit_log', session);
+      await this.auditModel.create(
+        [
+          {
+            id: auditId,
+            actorId: admin.id,
+            actorEmail: admin.email ?? '',
+            action: `TASK_CREATED id=${saved.id} assignees=${targets.length}`,
+          },
+        ],
+        { session },
       );
-      return saved;
+      return saved.toObject();
     });
 
     let emailed = 0;
@@ -106,20 +131,31 @@ export class TasksService {
   }
 
   async list() {
-    const tasks = await this.taskRepo.find({
-      where: { isActive: true, audience: Not(TaskAudience.SANTA) },
-      order: { createdAt: 'DESC' },
-    });
+    const tasks = await this.taskModel
+      .find({ isActive: true, audience: { $ne: TaskAudience.SANTA } })
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
     if (tasks.length === 0) return [];
-    const counts = await this.assignmentRepo
-      .createQueryBuilder('a')
-      .select('a.task_id', 'taskId')
-      .addSelect('COUNT(*)', 'total')
-      .addSelect(`SUM(CASE WHEN a.status = '${TaskStatus.COMPLETED}' THEN 1 ELSE 0 END)`, 'done')
-      .where('a.task_id IN (:...ids)', { ids: tasks.map((t) => t.id) })
-      .groupBy('a.task_id')
-      .getRawMany<{ taskId: string; total: string; done: string }>();
-    const byTask = new Map(counts.map((c) => [Number(c.taskId), c]));
+
+    const counts = await this.assignmentModel
+      .aggregate<{ _id: number; total: number; done: number }>([
+        { $match: { taskId: { $in: tasks.map((t) => t.id) } } },
+        {
+          $group: {
+            _id: '$taskId',
+            total: { $sum: 1 },
+            done: {
+              $sum: {
+                $cond: [{ $eq: ['$status', TaskStatus.COMPLETED] }, 1, 0],
+              },
+            },
+          },
+        },
+      ])
+      .exec();
+
+    const byTask = new Map(counts.map((c) => [c._id, c]));
     return tasks.map((t) => ({
       ...this.view(t),
       assignees: Number(byTask.get(t.id)?.total ?? 0),
@@ -128,18 +164,44 @@ export class TasksService {
   }
 
   async detail(taskId: number) {
-    const task = await this.taskRepo.findOne({
-      where: { id: taskId, isActive: true, audience: Not(TaskAudience.SANTA) },
-    });
+    const task = await this.taskModel
+      .findOne({ id: taskId, isActive: true, audience: { $ne: TaskAudience.SANTA } })
+      .lean()
+      .exec();
     if (!task) throw new NotFoundException('Task not found');
-    const rows = await this.assignmentRepo
-      .createQueryBuilder('a')
-      .innerJoin(Participant, 'p', 'p.id = a.participant_id')
-      .select(['p.id AS id', 'p.name AS name', 'p.category AS category', 'a.status AS status', 'a.completed_at AS completedAt'])
-      .where('a.task_id = :taskId', { taskId })
-      .orderBy('a.status', 'DESC')
-      .addOrderBy('p.name', 'ASC')
-      .getRawMany<{ id: number; name: string; category: string; status: string; completedAt: Date | null }>();
+
+    const rows = await this.assignmentModel
+      .aggregate<{
+        id: number;
+        name: string;
+        category: string;
+        status: string;
+        completedAt: Date | null;
+      }>([
+        { $match: { taskId } },
+        {
+          $lookup: {
+            from: 'participants',
+            localField: 'participantId',
+            foreignField: 'id',
+            as: 'p',
+          },
+        },
+        { $unwind: '$p' },
+        {
+          $project: {
+            _id: 0,
+            id: '$p.id',
+            name: '$p.name',
+            category: '$p.category',
+            status: 1,
+            completedAt: 1,
+          },
+        },
+        { $sort: { status: -1, name: 1 } },
+      ])
+      .exec();
+
     return {
       ...this.view(task),
       people: rows.map((r) => ({
@@ -153,13 +215,18 @@ export class TasksService {
   }
 
   async withdraw(admin: Actor, taskId: number) {
-    const task = await this.taskRepo.findOne({
-      where: { id: taskId, isActive: true, audience: Not(TaskAudience.SANTA) },
-    });
+    const task = await this.taskModel
+      .findOneAndUpdate(
+        { id: taskId, isActive: true, audience: { $ne: TaskAudience.SANTA } },
+        { $set: { isActive: false } },
+        { new: true },
+      )
+      .exec();
     if (!task) throw new NotFoundException('Task not found');
-    task.isActive = false;
-    await this.taskRepo.save(task);
-    await this.dataSource.getRepository(AuditLog).save({
+
+    const auditId = await this.db.nextId('audit_log');
+    await this.auditModel.create({
+      id: auditId,
       actorId: admin.id,
       actorEmail: admin.email ?? '',
       action: `TASK_WITHDRAWN id=${taskId}`,
@@ -169,20 +236,46 @@ export class TasksService {
 
   // ── Participants ─────────────────────────────────────────────────────
   async mine(userId: number) {
-    const rows = await this.assignmentRepo
-      .createQueryBuilder('a')
-      .innerJoin(AdminTask, 't', 't.id = a.task_id AND t.is_active = 1')
-      .select([
-        't.id AS id', 't.title AS title', 't.description AS description',
-        't.points_reward AS pointsReward', 't.due_at AS dueAt', 't.created_at AS createdAt',
-        't.audience AS audience',
-        'a.status AS status', 'a.completed_at AS completedAt',
+    const rows = await this.assignmentModel
+      .aggregate<{
+        id: number;
+        title: string;
+        description: string;
+        pointsReward: number;
+        dueAt: Date | null;
+        createdAt: Date;
+        status: string;
+        completedAt: Date | null;
+        audience: string;
+      }>([
+        { $match: { participantId: userId } },
+        {
+          $lookup: {
+            from: 'admin_tasks',
+            localField: 'taskId',
+            foreignField: 'id',
+            as: 't',
+          },
+        },
+        { $unwind: '$t' },
+        { $match: { 't.isActive': true } },
+        {
+          $project: {
+            _id: 0,
+            id: '$t.id',
+            title: '$t.title',
+            description: '$t.description',
+            pointsReward: '$t.pointsReward',
+            dueAt: '$t.dueAt',
+            createdAt: '$t.createdAt',
+            audience: '$t.audience',
+            status: 1,
+            completedAt: 1,
+          },
+        },
       ])
-      .where('a.participant_id = :userId', { userId })
-      .getRawMany<{
-        id: number; title: string; description: string; pointsReward: number;
-        dueAt: Date | null; createdAt: Date; status: string; completedAt: Date | null; audience: string;
-      }>();
+      .exec();
+
     const now = Date.now();
     return rows
       .map((r) => {
@@ -210,45 +303,71 @@ export class TasksService {
   }
 
   async pendingCount(userId: number): Promise<number> {
-    return this.assignmentRepo
-      .createQueryBuilder('a')
-      .innerJoin(AdminTask, 't', 't.id = a.task_id AND t.is_active = 1')
-      .where('a.participant_id = :userId', { userId })
-      .andWhere('a.status = :s', { s: TaskStatus.ASSIGNED })
-      .getCount();
+    const rows = await this.assignmentModel
+      .aggregate<{ count: number }>([
+        { $match: { participantId: userId, status: TaskStatus.ASSIGNED } },
+        {
+          $lookup: {
+            from: 'admin_tasks',
+            localField: 'taskId',
+            foreignField: 'id',
+            as: 't',
+          },
+        },
+        { $unwind: '$t' },
+        { $match: { 't.isActive': true } },
+        { $count: 'count' },
+      ])
+      .exec();
+    return rows[0]?.count ?? 0;
   }
 
   /** Marks the task done and awards its points exactly once. */
   async complete(userId: number, taskId: number) {
-    return this.dataSource.transaction(async (m) => {
-      await lockParticipant(m, userId);
-      const task = await m.findOne(AdminTask, { where: { id: taskId, isActive: true } });
+    return this.db.inTransaction(async (session) => {
+      const task = await this.taskModel
+        .findOne({ id: taskId, isActive: true })
+        .session(session ?? null)
+        .lean()
+        .exec();
       const assignment = task
-        ? await m.findOne(TaskAssignment, { where: { taskId, participantId: userId } })
+        ? await this.assignmentModel
+            .findOne({ taskId, participantId: userId })
+            .session(session ?? null)
+            .exec()
         : null;
       if (!task || !assignment) throw new NotFoundException('Task not found');
-      if (assignment.status === TaskStatus.COMPLETED) return { done: true, pointsAwarded: 0 };
+      if (assignment.status === TaskStatus.COMPLETED) {
+        return { done: true, pointsAwarded: 0 };
+      }
 
       assignment.status = TaskStatus.COMPLETED;
       assignment.completedAt = new Date();
-      await m.save(TaskAssignment, assignment);
+      await assignment.save({ session });
       if (task.pointsReward > 0) {
-        await m.save(
-          PointsTransaction,
-          m.create(PointsTransaction, {
-            participantId: userId,
-            amount: task.pointsReward,
-            reason: taskReason(task.id),
-          }),
+        const ptId = await this.db.nextId('points_transactions', session);
+        await this.pointsModel.create(
+          [
+            {
+              id: ptId,
+              participantId: userId,
+              amount: task.pointsReward,
+              reason: taskReason(task.id),
+            },
+          ],
+          { session },
         );
       }
       return { done: true, pointsAwarded: task.pointsReward };
-    });
+    }, `participant:${userId}`);
   }
 
   // ── Secret Santa → child ─────────────────────────────────────────────
   private async childOf(santaId: number): Promise<number> {
-    const pick = await this.dataSource.getRepository(Pick).findOne({ where: { pickerId: santaId } });
+    const pick = await this.pickModel
+      .findOne({ pickerId: santaId })
+      .lean()
+      .exec();
     if (!pick) throw new ForbiddenException('Draw your Secret Santa child first');
     return pick.receiverId;
   }
@@ -256,23 +375,49 @@ export class TasksService {
   /** Tasks this Santa has set for their current child. */
   async forChild(santaId: number) {
     const childId = await this.childOf(santaId);
-    const rows = await this.assignmentRepo
-      .createQueryBuilder('a')
-      .innerJoin(AdminTask, 't', 't.id = a.task_id AND t.is_active = 1')
-      .select([
-        't.id AS id', 't.title AS title', 't.description AS description', 't.due_at AS dueAt',
-        't.created_at AS createdAt', 'a.status AS status', 'a.completed_at AS completedAt',
+    const rows = await this.assignmentModel
+      .aggregate<{
+        id: number;
+        title: string;
+        description: string;
+        dueAt: Date | null;
+        createdAt: Date;
+        status: string;
+        completedAt: Date | null;
+      }>([
+        { $match: { participantId: childId } },
+        {
+          $lookup: {
+            from: 'admin_tasks',
+            localField: 'taskId',
+            foreignField: 'id',
+            as: 't',
+          },
+        },
+        { $unwind: '$t' },
+        {
+          $match: {
+            't.isActive': true,
+            't.audience': TaskAudience.SANTA,
+            't.createdById': santaId,
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            id: '$t.id',
+            title: '$t.title',
+            description: '$t.description',
+            dueAt: '$t.dueAt',
+            createdAt: '$t.createdAt',
+            status: 1,
+            completedAt: 1,
+          },
+        },
+        { $sort: { createdAt: -1 } },
       ])
-      .where('t.audience = :aud AND t.created_by_id = :santaId AND a.participant_id = :childId', {
-        aud: TaskAudience.SANTA,
-        santaId,
-        childId,
-      })
-      .orderBy('t.created_at', 'DESC')
-      .getRawMany<{
-        id: number; title: string; description: string; dueAt: Date | null;
-        createdAt: Date; status: string; completedAt: Date | null;
-      }>();
+      .exec();
+
     const tasks = rows.map((r) => ({
       id: Number(r.id),
       title: r.title,
@@ -294,52 +439,82 @@ export class TasksService {
   async createForChild(santa: Actor, dto: CreateSantaTaskDto) {
     const childId = await this.childOf(santa.id);
     const dueAt = dto.dueAt ? new Date(dto.dueAt) : null;
-    const task = await this.dataSource.transaction(async (m) => {
-      // Serialises this Santa's requests so the open-task cap can't be raced.
-      await lockParticipant(m, santa.id);
-      const open = await m
-        .createQueryBuilder(TaskAssignment, 'a')
-        .innerJoin(AdminTask, 't', 't.id = a.task_id AND t.is_active = 1')
-        .where('t.audience = :aud AND t.created_by_id = :santaId AND a.participant_id = :childId', {
-          aud: TaskAudience.SANTA,
-          santaId: santa.id,
-          childId,
-        })
-        .andWhere('a.status = :s', { s: TaskStatus.ASSIGNED })
-        .getCount();
+    const task = await this.db.inTransaction(async (session) => {
+      const openRows = await this.assignmentModel
+        .aggregate<{ count: number }>([
+          { $match: { participantId: childId, status: TaskStatus.ASSIGNED } },
+          {
+            $lookup: {
+              from: 'admin_tasks',
+              localField: 'taskId',
+              foreignField: 'id',
+              as: 't',
+            },
+          },
+          { $unwind: '$t' },
+          {
+            $match: {
+              't.isActive': true,
+              't.audience': TaskAudience.SANTA,
+              't.createdById': santa.id,
+            },
+          },
+          { $count: 'count' },
+        ])
+        .session(session ?? null)
+        .exec();
+
+      const open = openRows[0]?.count ?? 0;
       if (open >= SANTA_MAX_OPEN_TASKS) {
         throw new ConflictException(
           `You can have ${SANTA_MAX_OPEN_TASKS} unfinished tasks at a time. Wait for your child to finish one.`,
         );
       }
-      const saved = await m.save(
-        AdminTask,
-        m.create(AdminTask, {
-          title: dto.title.trim(),
-          description: (dto.description ?? '').trim(),
-          pointsReward: SANTA_TASK_POINTS,
-          dueAt,
-          audience: TaskAudience.SANTA,
-          createdById: santa.id,
-        }),
+
+      const taskId = await this.db.nextId('admin_tasks', session);
+      const [saved] = await this.taskModel.create(
+        [
+          {
+            id: taskId,
+            title: dto.title.trim(),
+            description: (dto.description ?? '').trim(),
+            pointsReward: SANTA_TASK_POINTS,
+            dueAt,
+            audience: TaskAudience.SANTA,
+            createdById: santa.id,
+          },
+        ],
+        { session },
       );
-      await m.insert(TaskAssignment, { taskId: saved.id, participantId: childId });
-      return saved;
-    });
+
+      const assignId = await this.db.nextId('task_assignments', session);
+      await this.assignmentModel.create(
+        [{ id: assignId, taskId: saved.id, participantId: childId }],
+        { session },
+      );
+      return saved.toObject();
+    }, `participant:${santa.id}`);
     this.notifications.notifySantaTask(childId, task.title);
     return { id: task.id };
   }
 
   /** A Santa can take back a task their child hasn't finished yet. */
   async withdrawForChild(santaId: number, taskId: number) {
-    const task = await this.taskRepo.findOne({
-      where: { id: taskId, isActive: true, audience: TaskAudience.SANTA, createdById: santaId },
-    });
+    const task = await this.taskModel
+      .findOne({
+        id: taskId,
+        isActive: true,
+        audience: TaskAudience.SANTA,
+        createdById: santaId,
+      })
+      .exec();
     if (!task) throw new NotFoundException('Task not found');
-    const done = await this.assignmentRepo.count({ where: { taskId, status: TaskStatus.COMPLETED } });
+    const done = await this.assignmentModel
+      .countDocuments({ taskId, status: TaskStatus.COMPLETED })
+      .exec();
     if (done > 0) throw new ConflictException('Your child already finished this one');
     task.isActive = false;
-    await this.taskRepo.save(task);
+    await task.save();
     return { withdrawn: true };
   }
 
@@ -349,9 +524,9 @@ export class TasksService {
       title: t.title,
       description: t.description,
       pointsReward: t.pointsReward,
-      dueAt: t.dueAt?.toISOString() ?? null,
+      dueAt: t.dueAt ? new Date(t.dueAt).toISOString() : null,
       audience: t.audience,
-      createdAt: t.createdAt.toISOString(),
+      createdAt: new Date(t.createdAt).toISOString(),
     };
   }
 }

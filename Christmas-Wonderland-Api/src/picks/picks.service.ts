@@ -5,10 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
-import { Participant } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { DatabaseService } from '../database/database.service';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
 
 export interface AvailableParticipantDto {
   id: number;
@@ -21,12 +22,12 @@ export class PicksService {
   private readonly sharedPool: boolean;
 
   constructor(
-    private readonly dataSource: DataSource,
+    private readonly db: DatabaseService,
     private readonly configService: ConfigService,
-    @InjectRepository(Participant)
-    private readonly participantRepo: Repository<Participant>,
-    @InjectRepository(Pick)
-    private readonly pickRepo: Repository<Pick>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
   ) {
     this.sharedPool =
       this.configService.get<string>('SHARED_POOL', 'true').toLowerCase() !==
@@ -34,24 +35,26 @@ export class PicksService {
   }
 
   async getAvailable(user: Participant): Promise<AvailableParticipantDto[]> {
-    const existingPick = await this.pickRepo.findOne({
-      where: { pickerId: user.id },
-    });
+    const existingPick = await this.pickModel
+      .findOne({ pickerId: user.id })
+      .lean()
+      .exec();
     if (existingPick) {
       return [];
     }
 
-    const qb = this.participantRepo
-      .createQueryBuilder('p')
-      .leftJoin(Pick, 'pk', 'pk.receiver_id = p.id')
-      .where('pk.id IS NULL')
-      .andWhere('p.id <> :userId', { userId: user.id });
-
+    const pickedReceiverIds = await this.pickModel.distinct('receiverId').exec();
+    const filter: Record<string, unknown> = {
+      id: { $nin: [user.id, ...pickedReceiverIds] },
+    };
     if (!this.sharedPool) {
-      qb.andWhere('p.category = :category', { category: user.category });
+      filter.category = user.category;
     }
 
-    const available = await qb.select(['p.id', 'p.name', 'p.category']).getMany();
+    const available = await this.participantModel
+      .find(filter, { _id: 0, id: 1, name: 1, category: 1 })
+      .lean()
+      .exec();
 
     // Fisher-Yates shuffle for randomized order
     for (let i = available.length - 1; i > 0; i--) {
@@ -67,19 +70,27 @@ export class PicksService {
   }
 
   async getMyPick(userId: number): Promise<AvailableParticipantDto | null> {
-    const pick = await this.pickRepo.findOne({
-      where: { pickerId: userId },
-      relations: ['receiver'],
-    });
+    const pick = await this.pickModel
+      .findOne({ pickerId: userId })
+      .lean()
+      .exec();
+    if (!pick) {
+      return null;
+    }
 
-    if (!pick || !pick.receiver) {
+    const receiver = await this.participantModel
+      .findOne({ id: pick.receiverId }, { _id: 0, id: 1, name: 1, category: 1 })
+      .lean()
+      .exec();
+
+    if (!receiver) {
       return null;
     }
 
     return {
-      id: pick.receiver.id,
-      name: pick.receiver.name,
-      category: pick.receiver.category,
+      id: receiver.id,
+      name: receiver.name,
+      category: receiver.category,
     };
   }
 
@@ -91,29 +102,29 @@ export class PicksService {
       throw new BadRequestException('You cannot pick yourself');
     }
 
-    return this.dataSource.transaction(async (manager) => {
-      // Lock pool participants in deterministic order to prevent deadlocks
-      const poolQuery = manager
-        .createQueryBuilder(Participant, 'p')
-        .setLock('pessimistic_write')
-        .orderBy('p.id', 'ASC');
+    return this.db.inTransaction(async (session) => {
+      const poolFilter: Record<string, unknown> = this.sharedPool
+        ? {}
+        : { category: picker.category };
 
-      if (!this.sharedPool) {
-        poolQuery.where('p.category = :category', { category: picker.category });
-      }
+      const poolParticipants = await this.participantModel
+        .find(poolFilter)
+        .sort({ id: 1 })
+        .session(session ?? null)
+        .lean()
+        .exec();
 
-      const poolParticipants = await poolQuery.getMany();
       const receiver = poolParticipants.find((p) => p.id === receiverId);
       if (!receiver) {
         throw new NotFoundException('Selected participant not found in pool');
       }
 
       const poolIds = poolParticipants.map((p) => p.id);
-      const existingPicks = await manager
-        .createQueryBuilder(Pick, 'pk')
-        .setLock('pessimistic_write')
-        .where('pk.picker_id IN (:...poolIds)', { poolIds })
-        .getMany();
+      const existingPicks = await this.pickModel
+        .find({ pickerId: { $in: poolIds } })
+        .session(session ?? null)
+        .lean()
+        .exec();
 
       if (existingPicks.some((pk) => pk.pickerId === picker.id)) {
         throw new ConflictException('You have already made your pick');
@@ -148,17 +159,23 @@ export class PicksService {
         throw new BadRequestException('Please choose a different card');
       }
 
-      const newPick = manager.create(Pick, {
-        pickerId: picker.id,
-        receiverId,
-      });
-      await manager.save(Pick, newPick);
+      const id = await this.db.nextId('picks', session);
+      await this.pickModel.create(
+        [
+          {
+            id,
+            pickerId: picker.id,
+            receiverId,
+          },
+        ],
+        { session },
+      );
 
       return {
         id: receiver.id,
         name: receiver.name,
         category: receiver.category,
       };
-    });
+    }, 'draw');
   }
 }

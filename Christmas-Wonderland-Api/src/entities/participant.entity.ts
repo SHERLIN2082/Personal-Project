@@ -1,4 +1,5 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum ParticipantCategory {
   EMPLOYEE = 'Employee',
@@ -11,34 +12,40 @@ export enum ParticipantRole {
   ADMIN = 'admin',
 }
 
-@Entity('participants')
+@Schema({ collection: 'participants' })
 export class Participant {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   name: string;
 
   /**
    * Office email used for Google sign-in. Null for people added without one:
    * they can still be drawn as someone's child, but can't sign in.
    */
-  @Column({ type: 'varchar', length: 255, unique: true, nullable: true })
+  @Prop({ type: String, maxlength: 255, default: null })
   email: string | null;
 
-  @Column({
-    type: 'enum',
-    enum: ParticipantCategory,
-  })
+  @Prop({ type: String, enum: ParticipantCategory, required: true })
   category: ParticipantCategory;
 
-  @Column({ name: 'emp_id', type: 'varchar', length: 64, nullable: true })
+  @Prop({ type: String, maxlength: 64, default: null })
   empId: string | null;
 
-  @Column({
-    type: 'enum',
+  @Prop({
+    type: String,
     enum: ParticipantRole,
     default: ParticipantRole.USER,
   })
   role: ParticipantRole;
 }
+
+export type ParticipantDocument = HydratedDocument<Participant>;
+export const ParticipantSchema = SchemaFactory.createForClass(Participant);
+
+// Enforce uniqueness on non-null emails while allowing multiple participants with email: null.
+ParticipantSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: { $type: 'string' } } },
+);

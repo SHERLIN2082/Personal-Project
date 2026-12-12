@@ -1,14 +1,21 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { AuditLog } from '../entities/audit-log.entity';
-import { EventConfig } from '../entities/event-config.entity';
-import { Participant } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditLog, AuditLogSchema } from '../entities/audit-log.entity';
+import { EventConfig, EventConfigSchema } from '../entities/event-config.entity';
+import { Participant, ParticipantSchema } from '../entities/participant.entity';
+import { Pick, PickSchema } from '../entities/pick.entity';
 import { EmailService } from './email.service';
 import { NotificationsService } from './notifications.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Participant, Pick, AuditLog, EventConfig])],
+  imports: [
+    MongooseModule.forFeature([
+      { name: Participant.name, schema: ParticipantSchema },
+      { name: Pick.name, schema: PickSchema },
+      { name: AuditLog.name, schema: AuditLogSchema },
+      { name: EventConfig.name, schema: EventConfigSchema },
+    ]),
+  ],
   providers: [EmailService, NotificationsService],
   exports: [EmailService, NotificationsService],
 })

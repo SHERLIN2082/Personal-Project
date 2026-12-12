@@ -1,28 +1,32 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('event_config')
+@Schema({ collection: 'event_config' })
 export class EventConfig {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'event_name', type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   eventName: string;
 
-  @Column({ type: 'varchar', length: 64, default: 'UTC' })
+  @Prop({ type: String, maxlength: 64, default: 'UTC' })
   timezone: string;
 
-  @Column({ name: 'gift_budget', type: 'varchar', length: 128 })
+  @Prop({ type: String, required: true, maxlength: 128 })
   giftBudget: string;
 
-  @Column({ name: 'reveal_at', type: 'datetime' })
+  @Prop({ type: Date, required: true })
   revealAt: Date;
 
-  @Column({ name: 'wishlist_cutoff_at', type: 'datetime' })
+  @Prop({ type: Date, required: true })
   wishlistCutoffAt: Date;
 
-  @Column({ name: 'instructions_text', type: 'text' })
+  @Prop({ type: String, required: true })
   instructionsText: string;
 
-  @Column({ name: 'is_revealed', type: 'boolean', default: false })
+  @Prop({ type: Boolean, default: false })
   isRevealed: boolean;
 }
+
+export type EventConfigDocument = HydratedDocument<EventConfig>;
+export const EventConfigSchema = SchemaFactory.createForClass(EventConfig);

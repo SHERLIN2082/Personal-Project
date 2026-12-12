@@ -1,9 +1,13 @@
-import { ValidationPipe } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
-async function bootstrap() {
+type RequestHandler = (req: unknown, res: unknown) => void;
+
+let cachedServerPromise: Promise<RequestHandler> | null = null;
+
+async function createApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log'],
   });
@@ -18,7 +22,33 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
+  return app;
 }
-bootstrap();
+
+async function getServerHandler(): Promise<RequestHandler> {
+  if (!cachedServerPromise) {
+    cachedServerPromise = createApp()
+      .then(async (app) => {
+        await app.init();
+        return app.getHttpAdapter().getInstance() as RequestHandler;
+      })
+      .catch((err) => {
+        cachedServerPromise = null;
+        throw err;
+      });
+  }
+  return cachedServerPromise;
+}
+
+/** Serverless entrypoint used by Vercel Functions (`src/main.ts`). */
+export default async function handler(req: unknown, res: unknown): Promise<void> {
+  const server = await getServerHandler();
+  server(req, res);
+}
+
+if (!process.env.VERCEL) {
+  void createApp().then(async (app) => {
+    const port = process.env.PORT ?? 3000;
+    await app.listen(port);
+  });
+}

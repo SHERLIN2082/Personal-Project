@@ -1,30 +1,37 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum TaskStatus {
   ASSIGNED = 'Assigned',
   COMPLETED = 'Completed',
 }
 
-/** One row per (task, participant) the task was assigned to. */
-@Entity('task_assignments')
-@Unique(['taskId', 'participantId'])
+/** One document per (task, participant) the task was assigned to. */
+@Schema({
+  collection: 'task_assignments',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class TaskAssignment {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'task_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   taskId: number;
 
-  @Index()
-  @Column({ name: 'participant_id', type: 'int' })
+  @Prop({ type: Number, required: true, index: true })
   participantId: number;
 
-  @Column({ type: 'enum', enum: TaskStatus, default: TaskStatus.ASSIGNED })
+  @Prop({ type: String, enum: TaskStatus, default: TaskStatus.ASSIGNED })
   status: TaskStatus;
 
-  @Column({ name: 'completed_at', type: 'datetime', nullable: true })
+  @Prop({ type: Date, default: null })
   completedAt: Date | null;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type TaskAssignmentDocument = HydratedDocument<TaskAssignment>;
+export const TaskAssignmentSchema = SchemaFactory.createForClass(TaskAssignment);
+
+TaskAssignmentSchema.index({ taskId: 1, participantId: 1 }, { unique: true });

@@ -1,9 +1,5 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum GiftStatus {
   NOT_STARTED = 'Not Started',
@@ -13,21 +9,27 @@ export enum GiftStatus {
   DELIVERED = 'Delivered',
 }
 
-@Entity('gift_trackers')
+@Schema({
+  collection: 'gift_trackers',
+  timestamps: { createdAt: false, updatedAt: true },
+})
 export class GiftTracker {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'picker_id', type: 'int', unique: true })
+  @Prop({ type: Number, required: true, unique: true })
   pickerId: number;
 
-  @Column({
-    type: 'enum',
+  @Prop({
+    type: String,
     enum: GiftStatus,
     default: GiftStatus.NOT_STARTED,
   })
   status: GiftStatus;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @Prop({ type: Date })
   updatedAt: Date;
 }
+
+export type GiftTrackerDocument = HydratedDocument<GiftTracker>;
+export const GiftTrackerSchema = SchemaFactory.createForClass(GiftTracker);

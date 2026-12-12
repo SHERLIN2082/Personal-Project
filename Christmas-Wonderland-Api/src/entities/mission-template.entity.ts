@@ -1,25 +1,29 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('mission_templates')
+@Schema({ collection: 'mission_templates' })
 export class MissionTemplate {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ type: 'varchar', length: 64 })
+  @Prop({ type: String, required: true, maxlength: 64 })
   category: string;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   title: string;
 
-  @Column({ type: 'text' })
+  @Prop({ type: String, required: true })
   description: string;
 
-  @Column({ name: 'points_reward', type: 'int', default: 20 })
+  @Prop({ type: Number, default: 20 })
   pointsReward: number;
 
-  @Column({ name: 'requires_evidence', type: 'boolean', default: false })
+  @Prop({ type: Boolean, default: false })
   requiresEvidence: boolean;
 
-  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 }
+
+export type MissionTemplateDocument = HydratedDocument<MissionTemplate>;
+export const MissionTemplateSchema = SchemaFactory.createForClass(MissionTemplate);

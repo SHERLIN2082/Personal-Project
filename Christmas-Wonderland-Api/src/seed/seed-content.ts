@@ -1,31 +1,21 @@
 import 'dotenv/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dbSsl } from '../common/db-ssl';
-import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
+import mongoose, { Model } from 'mongoose';
+import { Counter, CounterSchema } from '../database/counter.schema';
+import { allocateIds } from '../database/database.service';
+import { ALL_MODEL_DEFINITIONS } from '../entities';
 import { Announcement } from '../entities/announcement.entity';
-import { AdminTask } from '../entities/admin-task.entity';
-import { AuditLog } from '../entities/audit-log.entity';
 import { Badge } from '../entities/badge.entity';
 import { ElfTip } from '../entities/elf-tip.entity';
 import { EventConfig } from '../entities/event-config.entity';
-import { GiftTracker } from '../entities/gift-tracker.entity';
-import { GuessAttempt } from '../entities/guess-attempt.entity';
-import { MailMessage } from '../entities/mail-message.entity';
 import { MissionTemplate } from '../entities/mission-template.entity';
-import { Participant } from '../entities/participant.entity';
-import { ParticipantMission } from '../entities/participant-mission.entity';
-import { Pick } from '../entities/pick.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { ProfileAnswer } from '../entities/profile-answer.entity';
 import { ProfileQuestion } from '../entities/profile-question.entity';
 import { TriviaQuestion } from '../entities/trivia-question.entity';
-import { TaskAssignment } from '../entities/task-assignment.entity';
-import { Wishlist } from '../entities/wishlist.entity';
 
 /**
  * Loads the event content (event config, announcements, elf tips, quiz,
- * trivia, missions, badges) from seed/*.json. Idempotent: rows are matched
+ * trivia, missions, badges) from seed/*.json. Idempotent: documents are matched
  * on a natural key and updated in place, so it is safe to re-run after
  * editing the JSON.
  */
@@ -34,23 +24,23 @@ function readJson<T>(file: string): T {
   return JSON.parse(fs.readFileSync(full, 'utf-8')) as T;
 }
 
-async function upsertBy<T extends ObjectLiteral>(
-  ds: DataSource,
-  entity: EntityTarget<T>,
+async function upsertBy<T>(
+  model: Model<any>,
+  sequenceName: string,
   key: keyof T & string,
   rows: Partial<T>[],
 ): Promise<{ created: number; updated: number }> {
-  const repo = ds.getRepository(entity);
   let created = 0;
   let updated = 0;
   for (const row of rows) {
-    const existing = await repo.findOne({ where: { [key]: row[key] } as never });
+    const existing = await model.findOne({ [key]: row[key] }).exec();
     if (existing) {
-      repo.merge(existing, row as never);
-      await repo.save(existing);
+      Object.assign(existing, row);
+      await existing.save();
       updated++;
     } else {
-      await repo.save(repo.create(row as never));
+      const id = await allocateIds(mongoose.connection, sequenceName, 1);
+      await model.create({ id, ...row });
       created++;
     }
   }
@@ -58,51 +48,70 @@ async function upsertBy<T extends ObjectLiteral>(
 }
 
 async function run() {
-  const ds = new DataSource({
-    type: 'mysql',
-    url: process.env.DATABASE_URL,
-    entities: [
-      Participant, Pick, AuditLog, EventConfig, Announcement, ProfileQuestion, ProfileAnswer,
-      Wishlist, MailMessage, PointsTransaction, ElfTip, MissionTemplate, ParticipantMission,
-      GuessAttempt, Badge, TriviaQuestion, GiftTracker, AdminTask, TaskAssignment,
-    ],
-    // Same convention as `npm run seed`: make sure every table exists.
-    synchronize: true,
-    charset: 'utf8mb4',
-    // DATETIMEs are UTC on the server (CURRENT_TIMESTAMP); read/write them as UTC
-    // regardless of the Node host's timezone.
-    timezone: 'Z',
-    ssl: dbSsl(),
-    extra: { allowPublicKeyRetrieval: true },
-  });
-  await ds.initialize();
+  const uri = process.env.MONGODB_URI || process.env.DATABASE_URL;
+  if (!uri) {
+    throw new Error('MONGODB_URI or DATABASE_URL must be set');
+  }
+  await mongoose.connect(uri);
 
-  // Event config is a single row.
-  const cfg = readJson<Omit<EventConfig, 'id' | 'revealAt' | 'wishlistCutoffAt'> & {
-    revealAt: string;
-    wishlistCutoffAt: string;
-  }>('event_config.json');
-  const eventRepo = ds.getRepository(EventConfig);
-  const event = (await eventRepo.findOne({ where: {} })) ?? eventRepo.create();
-  eventRepo.merge(event, {
+  mongoose.model(Counter.name, CounterSchema);
+  for (const def of ALL_MODEL_DEFINITIONS) {
+    const m = mongoose.model(def.name, def.schema);
+    await m.syncIndexes();
+  }
+
+  // Event config is a single document.
+  const cfg = readJson<
+    Omit<EventConfig, 'id' | 'revealAt' | 'wishlistCutoffAt'> & {
+      revealAt: string;
+      wishlistCutoffAt: string;
+    }
+  >('event_config.json');
+  const EventModel = mongoose.model(EventConfig.name);
+  const existingEvent = await EventModel.findOne().exec();
+  const eventPayload = {
     ...cfg,
     revealAt: new Date(cfg.revealAt),
     wishlistCutoffAt: new Date(cfg.wishlistCutoffAt),
-  });
-  await eventRepo.save(event);
+  };
+  if (existingEvent) {
+    Object.assign(existingEvent, eventPayload);
+    await existingEvent.save();
+  } else {
+    const id = await allocateIds(mongoose.connection, 'event_config', 1);
+    await EventModel.create({ id, ...eventPayload });
+  }
   console.log('event_config: saved');
 
   const report = (name: string, r: { created: number; updated: number }) =>
     console.log(`${name}: ${r.created} created, ${r.updated} updated`);
 
-  report('announcements', await upsertBy(ds, Announcement, 'title', readJson('announcements.json')));
-  report('elf_tips', await upsertBy(ds, ElfTip, 'screenKey', readJson('elf_tips.json')));
-  report('profile_questions', await upsertBy(ds, ProfileQuestion, 'questionText', readJson('profile_questions.json')));
-  report('badges', await upsertBy(ds, Badge, 'name', readJson('badges.json')));
-  report('trivia_questions', await upsertBy(ds, TriviaQuestion, 'questionText', readJson('trivia.json')));
-  report('mission_templates', await upsertBy(ds, MissionTemplate, 'title', readJson('missions.json')));
+  report(
+    'announcements',
+    await upsertBy<Announcement>(mongoose.model(Announcement.name), 'announcements', 'title', readJson('announcements.json')),
+  );
+  report(
+    'elf_tips',
+    await upsertBy<ElfTip>(mongoose.model(ElfTip.name), 'elf_tips', 'screenKey', readJson('elf_tips.json')),
+  );
+  report(
+    'profile_questions',
+    await upsertBy<ProfileQuestion>(mongoose.model(ProfileQuestion.name), 'profile_questions', 'questionText', readJson('profile_questions.json')),
+  );
+  report(
+    'badges',
+    await upsertBy<Badge>(mongoose.model(Badge.name), 'badges', 'name', readJson('badges.json')),
+  );
+  report(
+    'trivia_questions',
+    await upsertBy<TriviaQuestion>(mongoose.model(TriviaQuestion.name), 'trivia_questions', 'questionText', readJson('trivia.json')),
+  );
+  report(
+    'mission_templates',
+    await upsertBy<MissionTemplate>(mongoose.model(MissionTemplate.name), 'mission_templates', 'title', readJson('missions.json')),
+  );
 
-  await ds.destroy();
+  await mongoose.disconnect();
 }
 
 run().catch((err) => {

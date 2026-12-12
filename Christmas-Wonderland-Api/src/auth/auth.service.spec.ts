@@ -4,9 +4,17 @@ import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { ParticipantCategory, ParticipantRole } from '../entities/participant.entity';
 
+function leanExec(value: unknown) {
+  return {
+    lean: () => ({
+      exec: async () => value,
+    }),
+  };
+}
+
 describe('AuthService', () => {
   let authService: AuthService;
-  let mockParticipantRepo: { findOne: jest.Mock };
+  let mockParticipantModel: { findOne: jest.Mock };
   let mockJwtService: { signAsync: jest.Mock };
 
   beforeEach(() => {
@@ -22,14 +30,14 @@ describe('AuthService', () => {
       signAsync: jest.fn().mockResolvedValue('signed-jwt-token'),
     };
 
-    mockParticipantRepo = {
+    mockParticipantModel = {
       findOne: jest.fn(),
     };
 
     authService = new AuthService(
       mockConfig,
       mockJwtService as unknown as JwtService,
-      mockParticipantRepo as any,
+      mockParticipantModel as any,
     );
   });
 
@@ -90,7 +98,7 @@ describe('AuthService', () => {
           hd: 'company.com',
         }),
       });
-    mockParticipantRepo.findOne.mockResolvedValue(null);
+    mockParticipantModel.findOne.mockReturnValue(leanExec(null));
 
     await expect(authService.verifyGoogleMobileToken('tok')).rejects.toThrow(
       ForbiddenException,
@@ -107,13 +115,15 @@ describe('AuthService', () => {
           hd: 'company.com',
         }),
       });
-    mockParticipantRepo.findOne.mockResolvedValue({
-      id: 1,
-      name: 'Alice',
-      email: 'alice@company.com',
-      category: ParticipantCategory.EMPLOYEE,
-      role: ParticipantRole.USER,
-    });
+    mockParticipantModel.findOne.mockReturnValue(
+      leanExec({
+        id: 1,
+        name: 'Alice',
+        email: 'alice@company.com',
+        category: ParticipantCategory.EMPLOYEE,
+        role: ParticipantRole.USER,
+      }),
+    );
 
     const result = await authService.verifyGoogleMobileToken('tok');
     expect(result.accessToken).toBe('signed-jwt-token');

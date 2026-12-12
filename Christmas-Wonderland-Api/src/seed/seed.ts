@@ -1,16 +1,16 @@
 import 'dotenv/config';
-import * as path from 'path';
 import * as fs from 'fs';
+import * as path from 'path';
 import * as ExcelJS from 'exceljs';
-import { dbSsl } from '../common/db-ssl';
-import { DataSource } from 'typeorm';
+import mongoose from 'mongoose';
+import { Counter, CounterSchema } from '../database/counter.schema';
+import { allocateIds } from '../database/database.service';
 import {
   Participant,
   ParticipantCategory,
   ParticipantRole,
+  ParticipantSchema,
 } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
-import { AuditLog } from '../entities/audit-log.entity';
 
 interface ParsedRow {
   name: string;
@@ -134,23 +134,15 @@ async function runSeed() {
       .filter(Boolean),
   );
 
-  const dataSource = new DataSource({
-    type: 'mysql',
-    url: process.env.DATABASE_URL,
-    entities: [Participant, Pick, AuditLog],
-    synchronize: true,
-    charset: 'utf8mb4',
-    // DATETIMEs are UTC on the server (CURRENT_TIMESTAMP); read/write them as UTC
-    // regardless of the Node host's timezone.
-    timezone: 'Z',
-    ssl: dbSsl(),
-    extra: {
-      allowPublicKeyRetrieval: true,
-    },
-  });
+  const uri = process.env.MONGODB_URI || process.env.DATABASE_URL;
+  if (!uri) {
+    throw new Error('MONGODB_URI or DATABASE_URL must be set');
+  }
+  await mongoose.connect(uri);
 
-  await dataSource.initialize();
-  const repo = dataSource.getRepository(Participant);
+  mongoose.model(Counter.name, CounterSchema);
+  const ParticipantModel = mongoose.model(Participant.name, ParticipantSchema);
+  await ParticipantModel.syncIndexes();
 
   let created = 0;
   let updated = 0;
@@ -161,24 +153,24 @@ async function runSeed() {
       ? ParticipantRole.ADMIN
       : ParticipantRole.USER;
 
-    const existing = await repo.findOne({ where: { email } });
+    const existing = await ParticipantModel.findOne({ email }).exec();
     if (existing) {
       existing.name = r.name;
       existing.category = r.category;
       existing.empId = r.empId;
       existing.role = role;
-      await repo.save(existing);
+      await existing.save();
       updated++;
     } else {
-      await repo.save(
-        repo.create({
-          name: r.name,
-          email,
-          category: r.category,
-          empId: r.empId,
-          role,
-        }),
-      );
+      const id = await allocateIds(mongoose.connection, 'participants', 1);
+      await ParticipantModel.create({
+        id,
+        name: r.name,
+        email,
+        category: r.category,
+        empId: r.empId,
+        role,
+      });
       created++;
     }
   }
@@ -186,7 +178,7 @@ async function runSeed() {
   console.log(
     `Seed complete: ${rows.length} total (${created} created, ${updated} updated).`,
   );
-  await dataSource.destroy();
+  await mongoose.disconnect();
 }
 
 runSeed().catch((err) => {

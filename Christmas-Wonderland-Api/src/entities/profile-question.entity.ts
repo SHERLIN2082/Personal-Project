@@ -1,22 +1,26 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('profile_questions')
+@Schema({ collection: 'profile_questions' })
 export class ProfileQuestion {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'question_text', type: 'varchar', length: 500 })
+  @Prop({ type: String, required: true, maxlength: 500 })
   questionText: string;
 
-  @Column({ name: 'options_json', type: 'json', nullable: true })
+  @Prop({ type: [String], default: null })
   optionsJson: string[] | null;
 
-  @Column({ name: 'points_reward', type: 'int', default: 10 })
+  @Prop({ type: Number, default: 10 })
   pointsReward: number;
 
-  @Column({ name: 'sort_order', type: 'int', default: 0 })
+  @Prop({ type: Number, default: 0 })
   sortOrder: number;
 
-  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 }
+
+export type ProfileQuestionDocument = HydratedDocument<ProfileQuestion>;
+export const ProfileQuestionSchema = SchemaFactory.createForClass(ProfileQuestion);

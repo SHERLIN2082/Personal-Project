@@ -5,22 +5,38 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
-import { AuditLog } from '../entities/audit-log.entity';
-import { EventConfig } from '../entities/event-config.entity';
-import { MailMessage } from '../entities/mail-message.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { Wishlist } from '../entities/wishlist.entity';
-import { Participant } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { DatabaseService } from '../database/database.service';
+import { AuditLog, AuditLogDocument } from '../entities/audit-log.entity';
+import { EventConfig, EventConfigDocument } from '../entities/event-config.entity';
+import { MailMessage, MailMessageDocument } from '../entities/mail-message.entity';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
+import { PointsTransaction, PointsTransactionDocument } from '../entities/points-transaction.entity';
+import { Wishlist, WishlistDocument } from '../entities/wishlist.entity';
 
 @Injectable()
 export class AdminService {
   private readonly sharedPool: boolean;
 
   constructor(
-    private readonly dataSource: DataSource,
+    private readonly db: DatabaseService,
     private readonly configService: ConfigService,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
+    @InjectModel(AuditLog.name)
+    private readonly auditModel: Model<AuditLogDocument>,
+    @InjectModel(Wishlist.name)
+    private readonly wishlistModel: Model<WishlistDocument>,
+    @InjectModel(MailMessage.name)
+    private readonly mailModel: Model<MailMessageDocument>,
+    @InjectModel(PointsTransaction.name)
+    private readonly pointsModel: Model<PointsTransactionDocument>,
+    @InjectModel(EventConfig.name)
+    private readonly eventModel: Model<EventConfigDocument>,
   ) {
     this.sharedPool =
       this.configService.get<string>('SHARED_POOL', 'true').toLowerCase() !==
@@ -28,17 +44,19 @@ export class AdminService {
   }
 
   async autoComplete(admin: Participant): Promise<{ assignedCount: number }> {
-    return this.dataSource.transaction(async (manager) => {
-      const participants = await manager
-        .createQueryBuilder(Participant, 'p')
-        .setLock('pessimistic_write')
-        .orderBy('p.id', 'ASC')
-        .getMany();
+    return this.db.inTransaction(async (session) => {
+      const participants = await this.participantModel
+        .find()
+        .sort({ id: 1 })
+        .session(session ?? null)
+        .lean()
+        .exec();
 
-      const existingPicks = await manager
-        .createQueryBuilder(Pick, 'pk')
-        .setLock('pessimistic_write')
-        .getMany();
+      const existingPicks = await this.pickModel
+        .find()
+        .session(session ?? null)
+        .lean()
+        .exec();
 
       const pools: Participant[][] = this.sharedPool
         ? [participants]
@@ -54,7 +72,7 @@ export class AdminService {
         existingPicks.map((pk) => pk.receiverId),
       );
 
-      const newPicks: Pick[] = [];
+      const toInsert: { pickerId: number; receiverId: number }[] = [];
 
       for (const pool of pools) {
         const unmatchedPickers = pool.filter((p) => !pickedPickerIds.has(p.id));
@@ -92,74 +110,97 @@ export class AdminService {
         }
 
         for (let i = 0; i < unmatchedPickers.length; i++) {
-          newPicks.push(
-            manager.create(Pick, {
-              pickerId: unmatchedPickers[i].id,
-              receiverId: shuffled[i].id,
-            }),
-          );
+          toInsert.push({
+            pickerId: unmatchedPickers[i].id,
+            receiverId: shuffled[i].id,
+          });
         }
       }
 
-      if (newPicks.length > 0) {
-        await manager.save(Pick, newPicks);
+      if (toInsert.length > 0) {
+        const startId = await this.db.nextIds('picks', toInsert.length, session);
+        const docs = toInsert.map((p, idx) => ({
+          id: startId + idx,
+          pickerId: p.pickerId,
+          receiverId: p.receiverId,
+        }));
+        await this.pickModel.insertMany(docs, { session });
       }
 
-      await manager.save(
-        AuditLog,
-        manager.create(AuditLog, {
-          actorId: admin.id,
-          actorEmail: admin.email ?? '',
-          action: `AUTO_COMPLETE:${newPicks.length}`,
-        }),
+      const auditId = await this.db.nextId('audit_log', session);
+      await this.auditModel.create(
+        [
+          {
+            id: auditId,
+            actorId: admin.id,
+            actorEmail: admin.email ?? '',
+            action: `AUTO_COMPLETE:${toInsert.length}`,
+          },
+        ],
+        { session },
       );
 
-      return { assignedCount: newPicks.length };
-    });
+      return { assignedCount: toInsert.length };
+    }, 'draw');
   }
 
   async getMapping(admin: Participant) {
-    return this.dataSource.transaction(async (manager) => {
-      await manager.save(
-        AuditLog,
-        manager.create(AuditLog, {
-          actorId: admin.id,
-          actorEmail: admin.email ?? '',
-          action: 'VIEW_MAPPING',
-        }),
+    return this.db.inTransaction(async (session) => {
+      const auditId = await this.db.nextId('audit_log', session);
+      await this.auditModel.create(
+        [
+          {
+            id: auditId,
+            actorId: admin.id,
+            actorEmail: admin.email ?? '',
+            action: 'VIEW_MAPPING',
+          },
+        ],
+        { session },
       );
 
-      const picks = await manager.find(Pick, {
-        relations: ['picker', 'receiver'],
-        order: { id: 'ASC' },
-      });
+      const [picks, participants] = await Promise.all([
+        this.pickModel.find().sort({ id: 1 }).session(session ?? null).lean().exec(),
+        this.participantModel.find().session(session ?? null).lean().exec(),
+      ]);
 
-      return picks.map((pk) => ({
-        pickerId: pk.picker.id,
-        pickerName: pk.picker.name,
-        pickerCategory: pk.picker.category,
-        receiverId: pk.receiver.id,
-        receiverName: pk.receiver.name,
-        receiverCategory: pk.receiver.category,
-        createdAt: pk.createdAt,
-      }));
+      const byId = new Map(participants.map((p) => [p.id, p]));
+
+      return picks
+        .map((pk) => {
+          const picker = byId.get(pk.pickerId);
+          const receiver = byId.get(pk.receiverId);
+          if (!picker || !receiver) return null;
+          return {
+            pickerId: picker.id,
+            pickerName: picker.name,
+            pickerCategory: picker.category,
+            receiverId: receiver.id,
+            receiverName: receiver.name,
+            receiverCategory: receiver.category,
+            createdAt: pk.createdAt,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
     });
   }
 
   async getStats() {
-    const m = this.dataSource.manager;
-    const [participantCount, pickedCount, wishlistCount, mailCount, pointsRow, event] =
+    const [participantCount, pickedCount, wishlistCount, mailCount, pointsAgg, event] =
       await Promise.all([
-        m.count(Participant),
-        m.count(Pick),
-        m.count(Wishlist),
-        m.count(MailMessage),
-        m
-          .createQueryBuilder(PointsTransaction, 'pt')
-          .select('COALESCE(SUM(pt.amount), 0)', 'total')
-          .getRawOne<{ total: string }>(),
-        m.findOne(EventConfig, { where: {} }),
+        this.participantModel.countDocuments().exec(),
+        this.pickModel.countDocuments().exec(),
+        this.wishlistModel.countDocuments().exec(),
+        this.mailModel.countDocuments().exec(),
+        this.pointsModel
+          .aggregate<{ total: number }>([
+            { $group: { _id: null, total: { $sum: '$amount' } } },
+          ])
+          .exec(),
+        this.eventModel.findOne().lean().exec(),
       ]);
+
+    const totalPoints = pointsAgg[0]?.total ?? 0;
 
     return {
       participantCount,
@@ -168,38 +209,55 @@ export class AdminService {
       percentage: participantCount > 0 ? Math.round((pickedCount / participantCount) * 100) : 0,
       wishlistCount,
       mailCount,
-      totalPoints: Number(pointsRow?.total ?? 0),
+      totalPoints,
       isRevealed: Boolean(event && (event.isRevealed || new Date() >= event.revealAt)),
-      revealAt: event?.revealAt.toISOString() ?? null,
+      revealAt: event?.revealAt ? new Date(event.revealAt).toISOString() : null,
     };
   }
 
   /** Manually open/close the Grand Reveal (it still opens on its own at revealAt). */
   async setRevealed(admin: Participant, isRevealed: boolean) {
-    return this.dataSource.transaction(async (manager) => {
-      const event = await manager.findOne(EventConfig, { where: {} });
+    return this.db.inTransaction(async (session) => {
+      const event = await this.eventModel
+        .findOneAndUpdate(
+          {},
+          { $set: { isRevealed } },
+          { new: true, session },
+        )
+        .lean()
+        .exec();
       if (!event) throw new NotFoundException('Event is not configured yet');
-      event.isRevealed = isRevealed;
-      await manager.save(EventConfig, event);
-      await manager.save(
-        AuditLog,
-        manager.create(AuditLog, {
-          actorId: admin.id,
-          actorEmail: admin.email ?? '',
-          action: isRevealed ? 'REVEAL_OPENED' : 'REVEAL_CLOSED',
-        }),
+
+      const auditId = await this.db.nextId('audit_log', session);
+      await this.auditModel.create(
+        [
+          {
+            id: auditId,
+            actorId: admin.id,
+            actorEmail: admin.email ?? '',
+            action: isRevealed ? 'REVEAL_OPENED' : 'REVEAL_CLOSED',
+          },
+        ],
+        { session },
       );
+
       return {
-        isRevealed: isRevealed || new Date() >= event.revealAt,
+        isRevealed: isRevealed || new Date() >= new Date(event.revealAt),
       };
     });
   }
 
   async listParticipants() {
-    const rows = await this.dataSource.manager.find(Participant, {
-      select: ['id', 'name', 'category', 'email'],
-      order: { name: 'ASC' },
-    });
-    return rows.map((p) => ({ id: p.id, name: p.name, category: p.category, hasEmail: Boolean(p.email) }));
+    const rows = await this.participantModel
+      .find({}, { id: 1, name: 1, category: 1, email: 1 })
+      .sort({ name: 1 })
+      .lean()
+      .exec();
+    return rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      hasEmail: Boolean(p.email),
+    }));
   }
 }

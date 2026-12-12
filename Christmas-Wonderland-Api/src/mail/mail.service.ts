@@ -1,38 +1,42 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { MailMessage, MailSenderRole } from '../entities/mail-message.entity';
-import { Pick } from '../entities/pick.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { DatabaseService } from '../database/database.service';
+import { MailMessage, MailMessageDocument, MailSenderRole } from '../entities/mail-message.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class MailService {
   constructor(
-    @InjectRepository(MailMessage)
-    private readonly mailRepo: Repository<MailMessage>,
-    @InjectRepository(Pick)
-    private readonly pickRepo: Repository<Pick>,
+    private readonly db: DatabaseService,
+    @InjectModel(MailMessage.name)
+    private readonly mailModel: Model<MailMessageDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
     private readonly notifications: NotificationsService,
   ) {}
 
   async getThreads(userId: number) {
     const [asSantaPick, asChildPick] = await Promise.all([
-      this.pickRepo.findOne({ where: { pickerId: userId } }),
-      this.pickRepo.findOne({ where: { receiverId: userId } }),
+      this.pickModel.findOne({ pickerId: userId }).lean().exec(),
+      this.pickModel.findOne({ receiverId: userId }).lean().exec(),
     ]);
 
     const childMessages = asSantaPick
-      ? await this.mailRepo.find({
-          where: { pickId: asSantaPick.id },
-          order: { createdAt: 'ASC', id: 'ASC' },
-        })
+      ? await this.mailModel
+          .find({ pickId: asSantaPick.id })
+          .sort({ createdAt: 1, id: 1 })
+          .lean()
+          .exec()
       : [];
 
     const santaMessages = asChildPick
-      ? await this.mailRepo.find({
-          where: { pickId: asChildPick.id },
-          order: { createdAt: 'ASC', id: 'ASC' },
-        })
+      ? await this.mailModel
+          .find({ pickId: asChildPick.id })
+          .sort({ createdAt: 1, id: 1 })
+          .lean()
+          .exec()
       : [];
 
     return {
@@ -44,7 +48,7 @@ export class MailService {
         isMine: m.senderRole === MailSenderRole.SANTA,
         body: m.body,
         reaction: m.reaction,
-        createdAt: m.createdAt.toISOString(),
+        createdAt: new Date(m.createdAt).toISOString(),
       })),
       santaThread: santaMessages.map((m) => ({
         id: m.id,
@@ -53,7 +57,7 @@ export class MailService {
         isMine: m.senderRole === MailSenderRole.CHILD,
         body: m.body,
         reaction: m.reaction,
-        createdAt: m.createdAt.toISOString(),
+        createdAt: new Date(m.createdAt).toISOString(),
       })),
     };
   }
@@ -65,8 +69,8 @@ export class MailService {
   ) {
     const pick =
       thread === 'CHILD'
-        ? await this.pickRepo.findOne({ where: { pickerId: userId } })
-        : await this.pickRepo.findOne({ where: { receiverId: userId } });
+        ? await this.pickModel.findOne({ pickerId: userId }).lean().exec()
+        : await this.pickModel.findOne({ receiverId: userId }).lean().exec();
 
     if (!pick) {
       throw new NotFoundException('No active thread found');
@@ -75,13 +79,13 @@ export class MailService {
     const senderRole =
       thread === 'CHILD' ? MailSenderRole.SANTA : MailSenderRole.CHILD;
 
-    const saved = await this.mailRepo.save(
-      this.mailRepo.create({
-        pickId: pick.id,
-        senderRole,
-        body: body.trim(),
-      }),
-    );
+    const id = await this.db.nextId('mail_messages');
+    const saved = await this.mailModel.create({
+      id,
+      pickId: pick.id,
+      senderRole,
+      body: body.trim(),
+    });
     this.notifications.notifyNewMail(pick, senderRole);
 
     return {
@@ -90,23 +94,23 @@ export class MailService {
       isMine: true,
       body: saved.body,
       reaction: saved.reaction,
-      createdAt: saved.createdAt.toISOString(),
+      createdAt: new Date(saved.createdAt).toISOString(),
     };
   }
 
   async reactToMessage(userId: number, messageId: number, reaction: string) {
-    const msg = await this.mailRepo.findOne({ where: { id: messageId } });
+    const msg = await this.mailModel.findOne({ id: messageId }).exec();
     if (!msg) {
       throw new NotFoundException('Message not found');
     }
 
-    const pick = await this.pickRepo.findOne({ where: { id: msg.pickId } });
+    const pick = await this.pickModel.findOne({ id: msg.pickId }).lean().exec();
     if (!pick || (pick.pickerId !== userId && pick.receiverId !== userId)) {
       throw new ForbiddenException('Access denied');
     }
 
     msg.reaction = reaction;
-    await this.mailRepo.save(msg);
+    await msg.save();
     return { id: msg.id, reaction: msg.reaction };
   }
 }

@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
-import { PicksService } from './picks.service';
+import { DatabaseService } from '../database/database.service';
 import { Participant, ParticipantCategory, ParticipantRole } from '../entities/participant.entity';
 import { Pick } from '../entities/pick.entity';
+import { PicksService } from './picks.service';
 
 function makeParticipant(id: number, name: string): Participant {
   return {
@@ -13,6 +13,15 @@ function makeParticipant(id: number, name: string): Participant {
     category: ParticipantCategory.EMPLOYEE,
     empId: `E${id}`,
     role: ParticipantRole.USER,
+  };
+}
+
+function queryChain<T>(itemsFn: () => T[]) {
+  return {
+    sort: () => queryChain(itemsFn),
+    session: () => queryChain(itemsFn),
+    lean: () => queryChain(itemsFn),
+    exec: async () => itemsFn(),
   };
 }
 
@@ -31,9 +40,9 @@ describe('PicksService', () => {
     picks = [];
     lockChain = Promise.resolve();
 
-    const mockDataSource = {
-      transaction: jest.fn(async (cb: (manager: any) => Promise<any>) => {
-        // Serialize transactions to simulate InnoDB SELECT ... FOR UPDATE row locking
+    const mockDb = {
+      nextId: jest.fn(async () => picks.length + 1),
+      inTransaction: jest.fn(async (cb: (session: any) => Promise<any>) => {
         const prev = lockChain;
         let release!: () => void;
         lockChain = new Promise<void>((res) => {
@@ -41,46 +50,40 @@ describe('PicksService', () => {
         });
         await prev;
         try {
-          const manager = {
-            createQueryBuilder: jest.fn((entity: any) => {
-              const qb: any = {
-                setLock: () => qb,
-                orderBy: () => qb,
-                where: () => qb,
-                getMany: async () => {
-                  if (entity === Participant) return [...participants];
-                  if (entity === Pick) return [...picks];
-                  return [];
-                },
-              };
-              return qb;
-            }),
-            create: (_entity: any, data: Partial<Pick>) => ({
-              id: picks.length + 1,
-              createdAt: new Date(),
-              ...data,
-            }),
-            save: async (_entity: any, pick: Pick) => {
-              picks.push(pick);
-              return pick;
-            },
-          };
-          return await cb(manager);
+          return await cb(undefined);
         } finally {
           release();
         }
       }),
-    } as unknown as DataSource;
+    } as unknown as DatabaseService;
+
+    const mockParticipantModel = {
+      find: jest.fn(() => queryChain(() => [...participants])),
+    };
+
+    const mockPickModel = {
+      find: jest.fn(() => queryChain(() => [...picks])),
+      create: jest.fn(async (docs: Partial<Pick>[]) => {
+        const created = docs.map((d) => ({
+          id: d.id ?? picks.length + 1,
+          pickerId: d.pickerId!,
+          receiverId: d.receiverId!,
+          createdAt: new Date(),
+        }));
+        picks.push(...(created as Pick[]));
+        return created;
+      }),
+    };
 
     const mockConfig = {
       get: jest.fn().mockReturnValue('true'),
     } as unknown as ConfigService;
 
     service = new PicksService(
-      mockDataSource,
+      mockDb,
       mockConfig,
-      {} as any,
-      {} as any,
+      mockParticipantModel as any,
+      mockPickModel as any,
     );
   });
 

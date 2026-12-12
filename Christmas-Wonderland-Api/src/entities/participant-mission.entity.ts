@@ -1,10 +1,5 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  Unique,
-} from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum MissionStatus {
   ASSIGNED = 'Assigned',
@@ -14,28 +9,35 @@ export enum MissionStatus {
   REWARDED = 'Rewarded',
 }
 
-@Entity('participant_missions')
-@Unique(['participantId', 'templateId'])
+@Schema({
+  collection: 'participant_missions',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class ParticipantMission {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'participant_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   participantId: number;
 
-  @Column({ name: 'template_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   templateId: number;
 
-  @Column({
-    type: 'enum',
+  @Prop({
+    type: String,
     enum: MissionStatus,
     default: MissionStatus.ASSIGNED,
   })
   status: MissionStatus;
 
-  @Column({ name: 'assigned_date', type: 'varchar', length: 16 })
+  @Prop({ type: String, required: true, maxlength: 16 })
   assignedDate: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type ParticipantMissionDocument = HydratedDocument<ParticipantMission>;
+export const ParticipantMissionSchema = SchemaFactory.createForClass(ParticipantMission);
+
+ParticipantMissionSchema.index({ participantId: 1, templateId: 1 }, { unique: true });

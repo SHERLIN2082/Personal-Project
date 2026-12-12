@@ -1,9 +1,5 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
 
 export interface WishlistItem {
   title: string;
@@ -11,32 +7,38 @@ export interface WishlistItem {
   notes?: string;
 }
 
-@Entity('wishlists')
+@Schema({
+  collection: 'wishlists',
+  timestamps: { createdAt: false, updatedAt: true },
+})
 export class Wishlist {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'participant_id', type: 'int', unique: true })
+  @Prop({ type: Number, required: true, unique: true })
   participantId: number;
 
-  @Column({ type: 'text', nullable: true })
+  @Prop({ type: String, default: null })
   interests: string | null;
 
-  @Column({ type: 'text', nullable: true })
+  @Prop({ type: String, default: null })
   hobbies: string | null;
 
-  @Column({ name: 'favorite_colors', type: 'varchar', length: 255, nullable: true })
+  @Prop({ type: String, maxlength: 255, default: null })
   favoriteColors: string | null;
 
-  @Column({ name: 'favorite_brands', type: 'varchar', length: 255, nullable: true })
+  @Prop({ type: String, maxlength: 255, default: null })
   favoriteBrands: string | null;
 
-  @Column({ name: 'items_json', type: 'json', nullable: true })
+  @Prop({ type: [MongooseSchema.Types.Mixed], default: null })
   itemsJson: WishlistItem[] | null;
 
-  @Column({ name: 'do_not_want', type: 'text', nullable: true })
+  @Prop({ type: String, default: null })
   doNotWant: string | null;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @Prop({ type: Date })
   updatedAt: Date;
 }
+
+export type WishlistDocument = HydratedDocument<Wishlist>;
+export const WishlistSchema = SchemaFactory.createForClass(Wishlist);

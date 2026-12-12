@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { DatabaseService } from '../database/database.service';
 import { Participant } from '../entities/participant.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { ProfileAnswer } from '../entities/profile-answer.entity';
-import { ProfileQuestion } from '../entities/profile-question.entity';
+import { PointsTransaction, PointsTransactionDocument } from '../entities/points-transaction.entity';
+import { ProfileAnswer, ProfileAnswerDocument } from '../entities/profile-answer.entity';
+import { ProfileQuestion, ProfileQuestionDocument } from '../entities/profile-question.entity';
 
 export interface SubmitAnswerItem {
   questionId: number;
@@ -14,20 +15,23 @@ export interface SubmitAnswerItem {
 @Injectable()
 export class OnboardingService {
   constructor(
-    private readonly dataSource: DataSource,
-    @InjectRepository(ProfileQuestion)
-    private readonly questionRepo: Repository<ProfileQuestion>,
-    @InjectRepository(ProfileAnswer)
-    private readonly answerRepo: Repository<ProfileAnswer>,
+    private readonly db: DatabaseService,
+    @InjectModel(ProfileQuestion.name)
+    private readonly questionModel: Model<ProfileQuestionDocument>,
+    @InjectModel(ProfileAnswer.name)
+    private readonly answerModel: Model<ProfileAnswerDocument>,
+    @InjectModel(PointsTransaction.name)
+    private readonly pointsModel: Model<PointsTransactionDocument>,
   ) {}
 
   async getQuestions(userId: number) {
     const [questions, answers] = await Promise.all([
-      this.questionRepo.find({
-        where: { isActive: true },
-        order: { sortOrder: 'ASC', id: 'ASC' },
-      }),
-      this.answerRepo.find({ where: { participantId: userId } }),
+      this.questionModel
+        .find({ isActive: true })
+        .sort({ sortOrder: 1, id: 1 })
+        .lean()
+        .exec(),
+      this.answerModel.find({ participantId: userId }).lean().exec(),
     ]);
 
     const answerMap = new Map(answers.map((a) => [a.questionId, a.answerText]));
@@ -42,10 +46,12 @@ export class OnboardingService {
   }
 
   async submitAnswers(user: Participant, items: SubmitAnswerItem[]) {
-    return this.dataSource.transaction(async (manager) => {
-      const questions = await manager.find(ProfileQuestion, {
-        where: { isActive: true },
-      });
+    return this.db.inTransaction(async (session) => {
+      const questions = await this.questionModel
+        .find({ isActive: true })
+        .session(session ?? null)
+        .lean()
+        .exec();
       const questionMap = new Map(questions.map((q) => [q.id, q]));
 
       let pointsAwarded = 0;
@@ -54,37 +60,46 @@ export class OnboardingService {
         const question = questionMap.get(item.questionId);
         if (!question) continue;
 
-        const existing = await manager.findOne(ProfileAnswer, {
-          where: { participantId: user.id, questionId: item.questionId },
-        });
+        const existing = await this.answerModel
+          .findOne({ participantId: user.id, questionId: item.questionId })
+          .session(session ?? null)
+          .exec();
 
         if (existing) {
           existing.answerText = item.answerText.trim();
-          await manager.save(ProfileAnswer, existing);
+          await existing.save({ session });
         } else {
-          await manager.save(
-            ProfileAnswer,
-            manager.create(ProfileAnswer, {
-              participantId: user.id,
-              questionId: item.questionId,
-              answerText: item.answerText.trim(),
-            }),
+          const answerId = await this.db.nextId('profile_answers', session);
+          await this.answerModel.create(
+            [
+              {
+                id: answerId,
+                participantId: user.id,
+                questionId: item.questionId,
+                answerText: item.answerText.trim(),
+              },
+            ],
+            { session },
           );
           if (question.pointsReward > 0) {
             pointsAwarded += question.pointsReward;
-            await manager.save(
-              PointsTransaction,
-              manager.create(PointsTransaction, {
-                participantId: user.id,
-                amount: question.pointsReward,
-                reason: `ONBOARDING_Q_${question.id}`,
-              }),
+            const ptId = await this.db.nextId('points_transactions', session);
+            await this.pointsModel.create(
+              [
+                {
+                  id: ptId,
+                  participantId: user.id,
+                  amount: question.pointsReward,
+                  reason: `ONBOARDING_Q_${question.id}`,
+                },
+              ],
+              { session },
             );
           }
         }
       }
 
       return { pointsAwarded };
-    });
+    }, `participant:${user.id}`);
   }
 }

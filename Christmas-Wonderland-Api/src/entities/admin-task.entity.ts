@@ -1,4 +1,5 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
 /** Who a task was assigned to when it was created. */
 export enum TaskAudience {
@@ -12,33 +13,39 @@ export enum TaskAudience {
 }
 
 /** A task an admin (or a Secret Santa, audience SANTA) assigns; completing it earns points. */
-@Entity('admin_tasks')
+@Schema({
+  collection: 'admin_tasks',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class AdminTask {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ type: 'varchar', length: 150 })
+  @Prop({ type: String, required: true, maxlength: 150 })
   title: string;
 
-  @Column({ type: 'text' })
+  @Prop({ type: String, default: '' })
   description: string;
 
-  @Column({ name: 'points_reward', type: 'int', default: 20 })
+  @Prop({ type: Number, default: 20 })
   pointsReward: number;
 
-  @Column({ name: 'due_at', type: 'datetime', nullable: true })
+  @Prop({ type: Date, default: null })
   dueAt: Date | null;
 
-  @Column({ type: 'enum', enum: TaskAudience })
+  @Prop({ type: String, enum: TaskAudience, required: true })
   audience: TaskAudience;
 
-  @Column({ name: 'created_by_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   createdById: number;
 
   /** False once an admin withdraws it: hidden from everyone, points already earned stay. */
-  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type AdminTaskDocument = HydratedDocument<AdminTask>;
+export const AdminTaskSchema = SchemaFactory.createForClass(AdminTask);

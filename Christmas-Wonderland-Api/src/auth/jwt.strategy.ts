@@ -1,10 +1,10 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Participant } from '../entities/participant.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { PassportStrategy } from '@nestjs/passport';
+import { Model } from 'mongoose';
+import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
 
 export interface JwtPayload {
   sub: number;
@@ -17,8 +17,8 @@ export interface JwtPayload {
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     configService: ConfigService,
-    @InjectRepository(Participant)
-    private readonly participantRepo: Repository<Participant>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -28,9 +28,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<Participant> {
-    const participant = await this.participantRepo.findOne({
-      where: { id: payload.sub },
-    });
+    const participant = await this.participantModel
+      .findOne({ id: payload.sub })
+      .lean()
+      .exec();
     if (!participant) {
       throw new UnauthorizedException('Invalid session');
     }

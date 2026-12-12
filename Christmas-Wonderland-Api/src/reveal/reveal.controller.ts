@@ -1,50 +1,57 @@
 import { Controller, Get, Req, UseGuards } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { EventConfig } from '../entities/event-config.entity';
-import { Participant } from '../entities/participant.entity';
-import { Pick } from '../entities/pick.entity';
+import { EventConfig, EventConfigDocument } from '../entities/event-config.entity';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 
 @Controller('reveal')
 @UseGuards(JwtAuthGuard)
 export class RevealController {
   constructor(
-    @InjectRepository(EventConfig)
-    private readonly eventRepo: Repository<EventConfig>,
-    @InjectRepository(Pick)
-    private readonly pickRepo: Repository<Pick>,
+    @InjectModel(EventConfig.name)
+    private readonly eventModel: Model<EventConfigDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
     private readonly notifications: NotificationsService,
   ) {}
 
   @Get()
   async getReveal(@Req() req: { user: Participant }) {
     this.notifications.nudgeRevealCheck();
-    const event = await this.eventRepo.findOne({ where: {} });
+    const event = await this.eventModel.findOne().lean().exec();
     const now = new Date();
+    const revealAt = event ? new Date(event.revealAt) : null;
     const isRevealed = Boolean(
-      event && (event.isRevealed || now >= event.revealAt),
+      event && revealAt && (event.isRevealed || now >= revealAt),
     );
 
     if (!isRevealed) {
-      const secondsToReveal = event
-        ? Math.max(0, Math.floor((event.revealAt.getTime() - now.getTime()) / 1000))
+      const secondsToReveal = revealAt
+        ? Math.max(0, Math.floor((revealAt.getTime() - now.getTime()) / 1000))
         : 0;
       return { isRevealed: false, secondsToReveal, mySanta: null };
     }
 
-    const pick = await this.pickRepo.findOne({
-      where: { receiverId: req.user.id },
-      relations: ['picker'],
-    });
+    const pick = await this.pickModel
+      .findOne({ receiverId: req.user.id })
+      .lean()
+      .exec();
+    const picker = pick
+      ? await this.participantModel
+          .findOne({ id: pick.pickerId }, { _id: 0, name: 1, category: 1 })
+          .lean()
+          .exec()
+      : null;
 
     return {
       isRevealed: true,
       secondsToReveal: 0,
-      mySanta: pick?.picker
-        ? { name: pick.picker.name, category: pick.picker.category }
-        : null,
+      mySanta: picker ? { name: picker.name, category: picker.category } : null,
     };
   }
 }

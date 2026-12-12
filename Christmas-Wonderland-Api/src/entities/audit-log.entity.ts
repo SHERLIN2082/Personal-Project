@@ -1,19 +1,26 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('audit_log')
+@Schema({
+  collection: 'audit_log',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class AuditLog {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'actor_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   actorId: number;
 
-  @Column({ name: 'actor_email', type: 'varchar', length: 255 })
+  @Prop({ type: String, default: '', maxlength: 255 })
   actorEmail: string;
 
-  @Column({ type: 'varchar', length: 128 })
+  @Prop({ type: String, required: true, maxlength: 128 })
   action: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type AuditLogDocument = HydratedDocument<AuditLog>;
+export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);

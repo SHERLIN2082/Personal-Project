@@ -5,10 +5,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
 import { OAuth2Client } from 'google-auth-library';
-import { Participant } from '../entities/participant.entity';
+import { Model } from 'mongoose';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
 
 @Injectable()
 export class AuthService {
@@ -19,8 +19,8 @@ export class AuthService {
   constructor(
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
-    @InjectRepository(Participant)
-    private readonly participantRepo: Repository<Participant>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
   ) {
     this.googleClientId = this.configService.getOrThrow<string>('GOOGLE_CLIENT_ID');
     this.allowedDomain = this.configService
@@ -57,9 +57,7 @@ export class AuthService {
       throw new ForbiddenException('Please sign in with your office email');
     }
 
-    const participant = await this.participantRepo.findOne({
-      where: { email },
-    });
+    const participant = await this.participantModel.findOne({ email }).lean().exec();
 
     if (!participant) {
       throw new ForbiddenException(

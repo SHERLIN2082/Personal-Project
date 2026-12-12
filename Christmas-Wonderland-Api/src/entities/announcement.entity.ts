@@ -1,22 +1,29 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('announcements')
+@Schema({
+  collection: 'announcements',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class Announcement {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   title: string;
 
-  @Column({ type: 'text' })
+  @Prop({ type: String, required: true })
   body: string;
 
-  @Column({ name: 'sort_order', type: 'int', default: 0 })
+  @Prop({ type: Number, default: 0 })
   sortOrder: number;
 
-  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type AnnouncementDocument = HydratedDocument<Announcement>;
+export const AnnouncementSchema = SchemaFactory.createForClass(Announcement);

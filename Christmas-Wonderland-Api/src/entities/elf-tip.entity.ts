@@ -1,16 +1,20 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('elf_tips')
+@Schema({ collection: 'elf_tips' })
 export class ElfTip {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'screen_key', type: 'varchar', length: 64 })
+  @Prop({ type: String, required: true, maxlength: 64 })
   screenKey: string;
 
-  @Column({ name: 'tip_text', type: 'varchar', length: 500 })
+  @Prop({ type: String, required: true, maxlength: 500 })
   tipText: string;
 
-  @Column({ name: 'is_active', type: 'boolean', default: true })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 }
+
+export type ElfTipDocument = HydratedDocument<ElfTip>;
+export const ElfTipSchema = SchemaFactory.createForClass(ElfTip);

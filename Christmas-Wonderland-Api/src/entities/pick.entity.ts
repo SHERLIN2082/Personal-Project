@@ -1,34 +1,31 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  ManyToOne,
-  JoinColumn,
-  Check,
-} from 'typeorm';
-import { Participant } from './participant.entity';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('picks')
-@Check('"picker_id" <> "receiver_id"')
+@Schema({
+  collection: 'picks',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class Pick {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'picker_id', type: 'int', unique: true })
+  @Prop({ type: Number, required: true, unique: true })
   pickerId: number;
 
-  @Column({ name: 'receiver_id', type: 'int', unique: true })
+  @Prop({ type: Number, required: true, unique: true })
   receiverId: number;
 
-  @ManyToOne(() => Participant, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'picker_id' })
-  picker: Participant;
-
-  @ManyToOne(() => Participant, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'receiver_id' })
-  receiver: Participant;
-
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type PickDocument = HydratedDocument<Pick>;
+export const PickSchema = SchemaFactory.createForClass(Pick);
+
+PickSchema.pre('validate', function (next) {
+  if (this.pickerId === this.receiverId) {
+    next(new Error('pickerId and receiverId cannot be equal'));
+    return;
+  }
+  next();
+});

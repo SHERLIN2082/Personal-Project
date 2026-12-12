@@ -1,11 +1,12 @@
 import * as crypto from 'crypto';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Like, Repository } from 'typeorm';
-import { localDate, lockParticipant, LocalDate } from '../common/event-date';
-import { EventConfig } from '../entities/event-config.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { TriviaQuestion } from '../entities/trivia-question.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { localDate, LocalDate } from '../common/event-date';
+import { DatabaseService } from '../database/database.service';
+import { EventConfig, EventConfigDocument } from '../entities/event-config.entity';
+import { PointsTransaction, PointsTransactionDocument } from '../entities/points-transaction.entity';
+import { TriviaQuestion, TriviaQuestionDocument } from '../entities/trivia-question.entity';
 
 export const ADVENT_DAYS = 24;
 
@@ -45,25 +46,28 @@ export function adventDoors(
 @Injectable()
 export class GamesService {
   constructor(
-    private readonly dataSource: DataSource,
-    @InjectRepository(TriviaQuestion)
-    private readonly triviaRepo: Repository<TriviaQuestion>,
-    @InjectRepository(PointsTransaction)
-    private readonly pointsRepo: Repository<PointsTransaction>,
-    @InjectRepository(EventConfig)
-    private readonly eventRepo: Repository<EventConfig>,
+    private readonly db: DatabaseService,
+    @InjectModel(TriviaQuestion.name)
+    private readonly triviaModel: Model<TriviaQuestionDocument>,
+    @InjectModel(PointsTransaction.name)
+    private readonly pointsModel: Model<PointsTransactionDocument>,
+    @InjectModel(EventConfig.name)
+    private readonly eventModel: Model<EventConfigDocument>,
   ) {}
 
   private async today(): Promise<LocalDate> {
-    const event = await this.eventRepo.findOne({ where: {} });
+    const event = await this.eventModel.findOne().lean().exec();
     return localDate(new Date(), event?.timezone ?? 'UTC');
   }
 
   // ── Trivia ──────────────────────────────────────────────────────────
   async getTrivia(userId: number) {
     const [questions, answered] = await Promise.all([
-      this.triviaRepo.find({ where: { isActive: true }, order: { id: 'ASC' } }),
-      this.pointsRepo.find({ where: { participantId: userId, reason: Like('TRIVIA_%') } }),
+      this.triviaModel.find({ isActive: true }).sort({ id: 1 }).lean().exec(),
+      this.pointsModel
+        .find({ participantId: userId, reason: { $regex: /^TRIVIA_/ } })
+        .lean()
+        .exec(),
     ]);
     const answeredReasons = new Set(answered.map((a) => a.reason));
     return questions.map((q) => ({
@@ -80,25 +84,31 @@ export class GamesService {
    * transaction so it can't be retried.
    */
   async answerTrivia(userId: number, questionId: number, selectedOption: string) {
-    return this.dataSource.transaction(async (manager) => {
-      await lockParticipant(manager, userId);
-      const q = await manager.findOne(TriviaQuestion, { where: { id: questionId, isActive: true } });
+    return this.db.inTransaction(async (session) => {
+      const q = await this.triviaModel
+        .findOne({ id: questionId, isActive: true })
+        .session(session ?? null)
+        .lean()
+        .exec();
       if (!q) throw new BadRequestException('Question not found');
 
       const reason = `TRIVIA_${q.id}`;
-      const existing = await manager.findOne(PointsTransaction, {
-        where: { participantId: userId, reason },
-      });
+      const existing = await this.pointsModel
+        .findOne({ participantId: userId, reason })
+        .session(session ?? null)
+        .lean()
+        .exec();
       if (existing) throw new BadRequestException('You already answered this question');
 
       const correct = q.correctOption === selectedOption;
       const pointsAwarded = correct ? q.pointsReward : 0;
-      await manager.save(
-        PointsTransaction,
-        manager.create(PointsTransaction, { participantId: userId, amount: pointsAwarded, reason }),
+      const id = await this.db.nextId('points_transactions', session);
+      await this.pointsModel.create(
+        [{ id, participantId: userId, amount: pointsAwarded, reason }],
+        { session },
       );
       return { correct, pointsAwarded, correctOption: q.correctOption };
-    });
+    }, `participant:${userId}`);
   }
 
   async triviaRemaining(userId: number): Promise<number> {
@@ -108,9 +118,13 @@ export class GamesService {
 
   // ── Advent calendar ─────────────────────────────────────────────────
   private async openedDoors(userId: number, year: number): Promise<Map<number, number>> {
-    const rows = await this.pointsRepo.find({
-      where: { participantId: userId, reason: Like(`ADVENT_${year}_%`) },
-    });
+    const rows = await this.pointsModel
+      .find({
+        participantId: userId,
+        reason: { $regex: new RegExp(`^ADVENT_${year}_`) },
+      })
+      .lean()
+      .exec();
     return new Map(
       rows.map((r) => [Number(r.reason.split('_')[2]), r.amount] as [number, number]),
     );
@@ -139,33 +153,36 @@ export class GamesService {
       throw new BadRequestException('The Advent Calendar only opens from 1 to 24 December');
     }
     const reason = adventReason(today.year, today.day);
-    return this.dataSource.transaction(async (manager) => {
-      await lockParticipant(manager, userId);
-      const existing = await manager.findOne(PointsTransaction, {
-        where: { participantId: userId, reason },
-      });
-      if (existing) throw new BadRequestException('You already opened today\'s door');
+    return this.db.inTransaction(async (session) => {
+      const existing = await this.pointsModel
+        .findOne({ participantId: userId, reason })
+        .session(session ?? null)
+        .lean()
+        .exec();
+      if (existing) throw new BadRequestException("You already opened today's door");
 
       // 5–25 points in steps of 5, with Christmas Eve as a guaranteed jackpot.
       const pointsAwarded = today.day === ADVENT_DAYS ? 50 : crypto.randomInt(1, 6) * 5;
-      await manager.save(
-        PointsTransaction,
-        manager.create(PointsTransaction, { participantId: userId, amount: pointsAwarded, reason }),
+      const id = await this.db.nextId('points_transactions', session);
+      await this.pointsModel.create(
+        [{ id, participantId: userId, amount: pointsAwarded, reason }],
+        { session },
       );
       return {
         day: today.day,
         pointsAwarded,
         message: ADVENT_MESSAGES[today.day % ADVENT_MESSAGES.length],
       };
-    });
+    }, `participant:${userId}`);
   }
 
   async adventOpenedToday(userId: number): Promise<boolean | null> {
     const today = await this.today();
     if (today.month !== 12 || today.day > ADVENT_DAYS) return null;
-    const existing = await this.pointsRepo.findOne({
-      where: { participantId: userId, reason: adventReason(today.year, today.day) },
-    });
+    const existing = await this.pointsModel
+      .findOne({ participantId: userId, reason: adventReason(today.year, today.day) })
+      .lean()
+      .exec();
     return Boolean(existing);
   }
 }

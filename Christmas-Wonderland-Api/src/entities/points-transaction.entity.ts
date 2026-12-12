@@ -1,26 +1,28 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-  Index,
-} from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-@Entity('points_transactions')
-@Index(['participantId', 'createdAt'])
+@Schema({
+  collection: 'points_transactions',
+  timestamps: { createdAt: true, updatedAt: false },
+})
 export class PointsTransaction {
-  @PrimaryGeneratedColumn()
+  @Prop({ type: Number, required: true, unique: true })
   id: number;
 
-  @Column({ name: 'participant_id', type: 'int' })
+  @Prop({ type: Number, required: true })
   participantId: number;
 
-  @Column({ type: 'int' })
+  @Prop({ type: Number, required: true })
   amount: number;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Prop({ type: String, required: true, maxlength: 255 })
   reason: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Prop({ type: Date })
   createdAt: Date;
 }
+
+export type PointsTransactionDocument = HydratedDocument<PointsTransaction>;
+export const PointsTransactionSchema = SchemaFactory.createForClass(PointsTransaction);
+
+PointsTransactionSchema.index({ participantId: 1, createdAt: 1 });

@@ -1,12 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
-import { EventConfig } from '../entities/event-config.entity';
-import { Pick } from '../entities/pick.entity';
-import { PointsTransaction } from '../entities/points-transaction.entity';
-import { ProfileAnswer } from '../entities/profile-answer.entity';
-import { ProfileQuestion } from '../entities/profile-question.entity';
-import { Wishlist, WishlistItem } from '../entities/wishlist.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { DatabaseService } from '../database/database.service';
+import { EventConfig, EventConfigDocument } from '../entities/event-config.entity';
+import { Participant, ParticipantDocument } from '../entities/participant.entity';
+import { Pick, PickDocument } from '../entities/pick.entity';
+import { PointsTransaction, PointsTransactionDocument } from '../entities/points-transaction.entity';
+import { ProfileAnswer, ProfileAnswerDocument } from '../entities/profile-answer.entity';
+import { ProfileQuestion, ProfileQuestionDocument } from '../entities/profile-question.entity';
+import { Wishlist, WishlistDocument, WishlistItem } from '../entities/wishlist.entity';
 
 export interface UpdateWishlistDto {
   interests?: string;
@@ -20,31 +22,36 @@ export interface UpdateWishlistDto {
 @Injectable()
 export class WishlistService {
   constructor(
-    private readonly dataSource: DataSource,
-    @InjectRepository(Wishlist)
-    private readonly wishlistRepo: Repository<Wishlist>,
-    @InjectRepository(EventConfig)
-    private readonly eventRepo: Repository<EventConfig>,
-    @InjectRepository(Pick)
-    private readonly pickRepo: Repository<Pick>,
-    @InjectRepository(ProfileAnswer)
-    private readonly answerRepo: Repository<ProfileAnswer>,
-    @InjectRepository(ProfileQuestion)
-    private readonly questionRepo: Repository<ProfileQuestion>,
+    private readonly db: DatabaseService,
+    @InjectModel(Wishlist.name)
+    private readonly wishlistModel: Model<WishlistDocument>,
+    @InjectModel(EventConfig.name)
+    private readonly eventModel: Model<EventConfigDocument>,
+    @InjectModel(Pick.name)
+    private readonly pickModel: Model<PickDocument>,
+    @InjectModel(Participant.name)
+    private readonly participantModel: Model<ParticipantDocument>,
+    @InjectModel(PointsTransaction.name)
+    private readonly pointsModel: Model<PointsTransactionDocument>,
+    @InjectModel(ProfileAnswer.name)
+    private readonly answerModel: Model<ProfileAnswerDocument>,
+    @InjectModel(ProfileQuestion.name)
+    private readonly questionModel: Model<ProfileQuestionDocument>,
   ) {}
 
   async getMyWishlist(userId: number) {
     const [wishlist, event] = await Promise.all([
-      this.wishlistRepo.findOne({ where: { participantId: userId } }),
-      this.eventRepo.findOne({ where: {} }),
+      this.wishlistModel.findOne({ participantId: userId }).lean().exec(),
+      this.eventModel.findOne().lean().exec(),
     ]);
 
     const now = new Date();
-    const canEdit = event ? now < event.wishlistCutoffAt : true;
+    const cutoff = event ? new Date(event.wishlistCutoffAt) : null;
+    const canEdit = cutoff ? now < cutoff : true;
 
     return {
       canEdit,
-      cutoffAt: event?.wishlistCutoffAt.toISOString() ?? null,
+      cutoffAt: cutoff?.toISOString() ?? null,
       wishlist: wishlist
         ? {
             interests: wishlist.interests ?? '',
@@ -59,59 +66,78 @@ export class WishlistService {
   }
 
   async updateMyWishlist(userId: number, dto: UpdateWishlistDto) {
-    const event = await this.eventRepo.findOne({ where: {} });
-    if (event && new Date() >= event.wishlistCutoffAt) {
+    const event = await this.eventModel.findOne().lean().exec();
+    if (event && new Date() >= new Date(event.wishlistCutoffAt)) {
       throw new BadRequestException('Wishlist editing cutoff has passed');
     }
 
-    return this.dataSource.transaction(async (manager) => {
-      let wishlist = await manager.findOne(Wishlist, {
-        where: { participantId: userId },
-      });
+    return this.db.inTransaction(async (session) => {
+      const existing = await this.wishlistModel
+        .findOne({ participantId: userId })
+        .session(session ?? null)
+        .exec();
 
-      const isFirstTime = !wishlist;
-      if (!wishlist) {
-        wishlist = manager.create(Wishlist, { participantId: userId });
+      const isFirstTime = !existing;
+      if (existing) {
+        existing.interests = dto.interests ?? existing.interests ?? null;
+        existing.hobbies = dto.hobbies ?? existing.hobbies ?? null;
+        existing.favoriteColors = dto.favoriteColors ?? existing.favoriteColors ?? null;
+        existing.favoriteBrands = dto.favoriteBrands ?? existing.favoriteBrands ?? null;
+        existing.itemsJson = dto.items ?? existing.itemsJson ?? [];
+        existing.doNotWant = dto.doNotWant ?? existing.doNotWant ?? null;
+        await existing.save({ session });
+      } else {
+        const wlId = await this.db.nextId('wishlists', session);
+        await this.wishlistModel.create(
+          [
+            {
+              id: wlId,
+              participantId: userId,
+              interests: dto.interests ?? null,
+              hobbies: dto.hobbies ?? null,
+              favoriteColors: dto.favoriteColors ?? null,
+              favoriteBrands: dto.favoriteBrands ?? null,
+              itemsJson: dto.items ?? [],
+              doNotWant: dto.doNotWant ?? null,
+            },
+          ],
+          { session },
+        );
       }
 
-      wishlist.interests = dto.interests ?? wishlist.interests ?? null;
-      wishlist.hobbies = dto.hobbies ?? wishlist.hobbies ?? null;
-      wishlist.favoriteColors = dto.favoriteColors ?? wishlist.favoriteColors ?? null;
-      wishlist.favoriteBrands = dto.favoriteBrands ?? wishlist.favoriteBrands ?? null;
-      wishlist.itemsJson = dto.items ?? wishlist.itemsJson ?? [];
-      wishlist.doNotWant = dto.doNotWant ?? wishlist.doNotWant ?? null;
-
-      await manager.save(Wishlist, wishlist);
-
       if (isFirstTime) {
-        await manager.save(
-          PointsTransaction,
-          manager.create(PointsTransaction, {
-            participantId: userId,
-            amount: 25,
-            reason: 'WISHLIST_SUBMITTED',
-          }),
+        const ptId = await this.db.nextId('points_transactions', session);
+        await this.pointsModel.create(
+          [
+            {
+              id: ptId,
+              participantId: userId,
+              amount: 25,
+              reason: 'WISHLIST_SUBMITTED',
+            },
+          ],
+          { session },
         );
       }
 
       return { saved: true, pointsAwarded: isFirstTime ? 25 : 0 };
-    });
+    }, `participant:${userId}`);
   }
 
   async getChildProfile(pickerId: number) {
-    const pick = await this.pickRepo.findOne({
-      where: { pickerId },
-      relations: ['receiver'],
-    });
-    if (!pick || !pick.receiver) {
+    const pick = await this.pickModel.findOne({ pickerId }).lean().exec();
+    const child = pick
+      ? await this.participantModel.findOne({ id: pick.receiverId }).lean().exec()
+      : null;
+
+    if (!pick || !child) {
       throw new NotFoundException('You have not picked a Secret Santa child yet');
     }
 
-    const child = pick.receiver;
     const [wishlist, answers, questions] = await Promise.all([
-      this.wishlistRepo.findOne({ where: { participantId: child.id } }),
-      this.answerRepo.find({ where: { participantId: child.id } }),
-      this.questionRepo.find({ where: { isActive: true } }),
+      this.wishlistModel.findOne({ participantId: child.id }).lean().exec(),
+      this.answerModel.find({ participantId: child.id }).lean().exec(),
+      this.questionModel.find({ isActive: true }).lean().exec(),
     ]);
 
     const qMap = new Map(questions.map((q) => [q.id, q.questionText]));

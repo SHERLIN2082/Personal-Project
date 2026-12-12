@@ -1,12 +1,14 @@
 import 'dotenv/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dbSsl } from '../common/db-ssl';
-import { DataSource, IsNull } from 'typeorm';
+import mongoose from 'mongoose';
+import { Counter, CounterSchema } from '../database/counter.schema';
+import { allocateIds } from '../database/database.service';
 import {
   Participant,
   ParticipantCategory,
   ParticipantRole,
+  ParticipantSchema,
 } from '../entities/participant.entity';
 
 /**
@@ -35,18 +37,15 @@ async function run() {
   );
   const categories = new Set<string>(Object.values(ParticipantCategory));
 
-  const ds = new DataSource({
-    type: 'mysql',
-    url: process.env.DATABASE_URL,
-    entities: [Participant],
-    synchronize: false,
-    charset: 'utf8mb4',
-    timezone: 'Z',
-    ssl: dbSsl(),
-    extra: { allowPublicKeyRetrieval: true },
-  });
-  await ds.initialize();
-  const repo = ds.getRepository(Participant);
+  const uri = process.env.MONGODB_URI || process.env.DATABASE_URL;
+  if (!uri) {
+    throw new Error('MONGODB_URI or DATABASE_URL must be set');
+  }
+  await mongoose.connect(uri);
+
+  mongoose.model(Counter.name, CounterSchema);
+  const ParticipantModel = mongoose.model(Participant.name, ParticipantSchema);
+  await ParticipantModel.syncIndexes();
 
   const seen = new Map<string, string>();
   const skipped: string[] = [];
@@ -82,12 +81,12 @@ async function run() {
 
     const empId = r.empId ?? null;
     const existing = email
-      ? await repo.findOne({ where: { email } })
-      : await repo.findOne({
-          where: empId
-            ? { empId, email: IsNull() }
-            : { name, category: r.category as ParticipantCategory, email: IsNull() },
-        });
+      ? await ParticipantModel.findOne({ email }).exec()
+      : await ParticipantModel.findOne(
+          empId
+            ? { empId, email: null }
+            : { name, category: r.category as ParticipantCategory, email: null },
+        ).exec();
     if (!email) noEmail.push(name);
     const role =
       (email && adminEmails.has(email)) || existing?.role === ParticipantRole.ADMIN
@@ -98,23 +97,29 @@ async function run() {
       existing.category = r.category as ParticipantCategory;
       existing.empId = empId;
       existing.role = role;
-      await repo.save(existing);
+      await existing.save();
       updated++;
     } else {
-      await repo.save(
-        repo.create({ name, email: email || null, category: r.category as ParticipantCategory, empId, role }),
-      );
+      const id = await allocateIds(mongoose.connection, 'participants', 1);
+      await ParticipantModel.create({
+        id,
+        name,
+        email: email || null,
+        category: r.category as ParticipantCategory,
+        empId,
+        role,
+      });
       created++;
     }
   }
 
-  const total = await repo.count();
-  console.log(`participants: ${created} created, ${updated} updated, ${skipped.length} skipped (table now has ${total})`);
+  const total = await ParticipantModel.countDocuments().exec();
+  console.log(`participants: ${created} created, ${updated} updated, ${skipped.length} skipped (collection now has ${total})`);
   for (const s of skipped) console.log(`  skipped: ${s}`);
   if (noEmail.length) {
     console.log(`  added without email (can be drawn, can't sign in): ${noEmail.join(', ')}`);
   }
-  await ds.destroy();
+  await mongoose.disconnect();
 }
 
 run().catch((err) => {

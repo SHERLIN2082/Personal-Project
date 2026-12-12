@@ -1,19 +1,22 @@
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: secret-santa-mysql
+  mongo:
+    image: mongo:7
+    container_name: secret-santa-mongo
     restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-secret_santa}
-      MYSQL_USER: ${MYSQL_USER:-santa}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-santapassword}
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "3306:3306"
+      - "27017:27017"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,14 +28,14 @@ services:
     container_name: secret-santa-api
     restart: unless-stopped
     depends_on:
-      mysql:
+      mongo:
         condition: service_healthy
     env_file:
       - ./Christmas-Wonderland-Api/.env
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-santa}:${MYSQL_PASSWORD:-santapassword}@mysql:3306/${MYSQL_DATABASE:-secret_santa}
+      MONGODB_URI: mongodb://mongo:27017/${MONGO_DATABASE:-secret_santa}?replicaSet=rs0
     ports:
       - "3000:3000"
 
 volumes:
-  mysql_data:
+  mongo_data:
