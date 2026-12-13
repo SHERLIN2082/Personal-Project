@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../config/app_config.dart';
 import '../providers/auth_provider.dart';
 import '../scene/scene_controller.dart';
 import '../theme/design_tokens.dart';
@@ -58,7 +59,12 @@ class LoginScreen extends ConsumerWidget {
                               const SizedBox(height: 20),
                               if (authState.errorMessage != null)
                                 _ErrorBanner(message: authState.errorMessage!),
-                              if (kIsWeb)
+                              if (kIsWeb && AppConfig.googleWebClientId.isEmpty)
+                                const _ErrorBanner(
+                                  message: 'Google sign-in isn\'t set up for this build '
+                                      '(no GOOGLE_WEB_CLIENT_ID).',
+                                )
+                              else if (kIsWeb)
                                 Center(child: buildWebSignInButton())
                               else
                                 _GoogleButton(

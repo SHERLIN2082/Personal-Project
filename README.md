@@ -110,7 +110,7 @@ npm run build      # or: npm run watch
 
 Fonts (Mountains of Christmas, Quicksand) are bundled under `assets/fonts/` with their licences.
 
-Run on Android emulator (`10.0.2.2` maps to host `localhost`):
+The app talks to the deployed API at `https://personal-project-sigma-lyart.vercel.app` by default, so `API_BASE_URL` is optional. To use a local backend instead, pass it explicitly. On the Android emulator `10.0.2.2` maps to your PC's `localhost`:
 
 ```bash
 cd Christmas-Wonderland-Flutter
@@ -129,7 +129,7 @@ Build a release APK:
 
 ```bash
 cd Christmas-Wonderland-Flutter
-flutter build apk --release --dart-define=API_BASE_URL=https://your-api-domain.com --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+flutter build apk --release --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 ```
 
 ## 4. Features
