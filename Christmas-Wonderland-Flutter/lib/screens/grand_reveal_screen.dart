@@ -173,10 +173,6 @@ class _GrandRevealScreenState extends ConsumerState<GrandRevealScreen>
                   style: DesignTokens.display(52, color: Colors.white),
                 ),
               ).animate().scaleXY(begin: 0.2, end: 1, curve: Curves.elasticOut, duration: 1.seconds),
-              if (santa?['category'] != null) ...[
-                const SizedBox(height: 10),
-                Tag(santa!['category'] as String, color: categoryColor(santa['category'] as String)),
-              ],
               const SizedBox(height: 18),
               const Text(
                 'Go thank them in person. Merry Christmas! 🎄',

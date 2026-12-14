@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/wish_item.dart';
 import '../providers/auth_provider.dart';
 import '../scene/scene_controller.dart';
 import '../services/api_client.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
+import '../widgets/wish_product_card.dart';
 
+/// Your Dream Gifts: a list of specific products, each with its own spec
+/// sheet (size, colour, model…), so your Secret Santa knows exactly what to buy.
 class DreamGiftsScreen extends ConsumerStatefulWidget {
   const DreamGiftsScreen({super.key});
 
@@ -15,36 +19,20 @@ class DreamGiftsScreen extends ConsumerStatefulWidget {
 }
 
 class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
-  final Map<String, List<String>> _chips = {
-    'interests': [],
-    'hobbies': [],
-    'favoriteColors': [],
-    'favoriteBrands': [],
-    'doNotWant': [],
-  };
-  final List<Map<String, String>> _items = [];
+  static const maxItems = 25;
 
+  final List<WishItem> _items = [];
   bool _loading = true;
   bool _saving = false;
+  bool _dirty = false;
   bool _canEdit = true;
   String? _cutoffAt;
-
-  static const _sections = [
-    ('interests', '✨', 'Interests', 'e.g. board games, baking', DesignTokens.warmGold),
-    ('hobbies', '🎨', 'Hobbies', 'e.g. sketching, trekking', DesignTokens.ice),
-    ('favoriteColors', '🌈', 'Favourite colours', 'e.g. forest green', Color(0xFFFF80AB)),
-    ('favoriteBrands', '🏷️', 'Favourite brands', 'e.g. a coffee roaster you love', DesignTokens.mint),
-    ('doNotWant', '🚫', 'Please avoid', 'e.g. scented candles, mugs', Color(0xFFFF8A80)),
-  ];
 
   @override
   void initState() {
     super.initState();
     _load();
   }
-
-  List<String> _split(String? s) =>
-      (s ?? '').split(RegExp(r'[,\n]')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 
   Future<void> _load() async {
     setState(() => _loading = true);
@@ -54,21 +42,12 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
       _canEdit = res['canEdit'] != false;
       _cutoffAt = res['cutoffAt'] as String?;
       final w = res['wishlist'] as Map<String, dynamic>?;
-      if (w != null) {
-        for (final key in _chips.keys) {
-          _chips[key] = _split(w[key] as String?);
-        }
-        _items
-          ..clear()
-          ..addAll(((w['items'] as List<dynamic>?) ?? []).map((e) {
-            final m = e as Map<String, dynamic>;
-            return {
-              'title': (m['title'] ?? '').toString(),
-              'link': (m['link'] ?? '').toString(),
-              'notes': (m['notes'] ?? '').toString(),
-            };
-          }));
-      }
+      _items
+        ..clear()
+        ..addAll(((w?['items'] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(WishItem.fromJson)
+            .where((i) => i.title.isNotEmpty));
       setState(() => _loading = false);
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -78,19 +57,11 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final payload = {
-        for (final e in _chips.entries) e.key: e.value.join(', '),
-        'items': [
-          for (final item in _items)
-            {
-              'title': item['title']!,
-              if (item['link']!.isNotEmpty) 'link': item['link'],
-              if (item['notes']!.isNotEmpty) 'notes': item['notes'],
-            },
-        ],
-      };
-      final pts = await ref.read(apiClientProvider).updateMyWishlist(payload);
+      final pts = await ref.read(apiClientProvider).updateMyWishlist({
+        'items': [for (final i in _items) i.toJson()],
+      });
       if (!mounted) return;
+      _dirty = false;
       if (pts > 0) {
         celebratePoints(context, ref, pts, label: 'Dream Gifts saved!');
       } else {
@@ -104,57 +75,40 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
   }
 
   Future<void> _editItem([int? index]) async {
-    final existing = index == null ? null : _items[index];
-    final title = TextEditingController(text: existing?['title']);
-    final link = TextEditingController(text: existing?['link']);
-    final notes = TextEditingController(text: existing?['notes']);
-    final result = await showDialog<Map<String, String>>(
+    final result = await showModalBottomSheet<WishItem>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(index == null ? 'Add a wish' : 'Edit wish'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: title, decoration: const InputDecoration(labelText: 'What is it?')),
-              const SizedBox(height: 10),
-              TextField(
-                controller: link,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'Link (optional)'),
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (size, colour…)')),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              if (title.text.trim().isEmpty) return;
-              Navigator.pop(ctx, {
-                'title': title.text.trim(),
-                'link': link.text.trim(),
-                'notes': notes.text.trim(),
-              });
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0xFF0E1C2E),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _ProductEditor(initial: index == null ? null : _items[index]),
     );
-    title.dispose();
-    link.dispose();
-    notes.dispose();
     if (result == null) return;
     setState(() {
+      _dirty = true;
       if (index == null) {
         _items.add(result);
       } else {
         _items[index] = result;
       }
     });
+  }
+
+  void _remove(int i) {
+    final removed = _items[i];
+    setState(() {
+      _items.removeAt(i);
+      _dirty = true;
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Removed “${removed.title}”'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => setState(() => _items.insert(i.clamp(0, _items.length), removed)),
+        ),
+      ));
   }
 
   String _cutoffLabel() {
@@ -166,6 +120,7 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canAdd = _canEdit && _items.length < maxItems;
     return FestiveScaffold(
       title: 'Dream Gifts',
       mode: SceneMode.calm,
@@ -179,12 +134,12 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Text(_canEdit ? '📝' : '🔒', style: const TextStyle(fontSize: 26)),
+                      Text(_canEdit ? '🛍️' : '🔒', style: const TextStyle(fontSize: 26)),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           _canEdit
-                              ? 'Help your Secret Santa pick the perfect gift. '
+                              ? 'List the exact products you\'d love, with specs like size, colour or model. '
                                   '${_cutoffAt != null ? 'Edits close ${_cutoffLabel()}.' : ''}'
                               : 'The wishlist cutoff has passed. Your Santa is already shopping!',
                           style: const TextStyle(height: 1.4, fontSize: 13.5),
@@ -193,173 +148,360 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
                     ],
                   ),
                 ).animate().fadeIn(),
-                for (var i = 0; i < _sections.length; i++)
-                  _ChipSection(
-                    emoji: _sections[i].$2,
-                    title: _sections[i].$3,
-                    hint: _sections[i].$4,
-                    color: _sections[i].$5,
-                    values: _chips[_sections[i].$1]!,
-                    enabled: _canEdit,
-                    onChanged: (v) => setState(() => _chips[_sections[i].$1] = v),
-                  ).animate().fadeIn(delay: (70 * i).ms).slideY(begin: 0.06),
                 SectionTitle(
-                  'Wish items',
-                  emoji: '🎯',
-                  trailing: _canEdit
-                      ? IconButton.filledTonal(
-                          onPressed: () => _editItem(),
-                          icon: const Icon(Icons.add_rounded),
-                        )
-                      : null,
+                  'My gift list',
+                  emoji: '🎁',
+                  trailing: Tag('${_items.length} product${_items.length == 1 ? '' : 's'}',
+                      icon: Icons.inventory_2_rounded),
                 ),
                 if (_items.isEmpty)
-                  const Text(
-                    'Add specific things you\'d love, with a link if you have one.',
-                    style: TextStyle(color: DesignTokens.mutedText),
-                  ),
-                for (var i = 0; i < _items.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: FrostedCard(
-                      blur: false,
-                      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-                      onTap: _canEdit ? () => _editItem(i) : null,
-                      child: Row(
-                        children: [
-                          const Text('🎁', style: TextStyle(fontSize: 22)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(_items[i]['title']!, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                if (_items[i]['notes']!.isNotEmpty)
-                                  Text(_items[i]['notes']!, style: const TextStyle(color: DesignTokens.mutedText, fontSize: 12.5)),
-                                if (_items[i]['link']!.isNotEmpty)
-                                  Text(
-                                    _items[i]['link']!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: DesignTokens.ice, fontSize: 12.5),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          if (_canEdit)
-                            IconButton(
-                              onPressed: () => setState(() => _items.removeAt(i)),
-                              icon: const Icon(Icons.delete_outline_rounded, color: Colors.white54),
-                            ),
-                        ],
-                      ),
+                  const FrostedCard(
+                    blur: false,
+                    padding: EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('No products yet', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                        SizedBox(height: 6),
+                        Text(
+                          'Add each thing you\'d like as its own product. For example:\n'
+                          '• Wireless earbuds · Brand: Sony · Colour: Black\n'
+                          '• Hoodie · Size: L · Colour: Forest green\n'
+                          '• Paperback · Title: The Hobbit · Author: Tolkien',
+                          style: TextStyle(color: DesignTokens.mutedText, height: 1.5, fontSize: 13),
+                        ),
+                      ],
                     ),
+                  ).animate().fadeIn(delay: 80.ms),
+                for (var i = 0; i < _items.length; i++)
+                  WishProductCard(
+                    key: ObjectKey(_items[i]),
+                    item: _items[i],
+                    index: i,
+                    onTap: _canEdit ? () => _editItem(i) : null,
+                    onDelete: _canEdit ? () => _remove(i) : null,
+                  ).animate().fadeIn(delay: (50 * i).ms).slideY(begin: 0.05),
+                if (_canEdit) ...[
+                  const SizedBox(height: 4),
+                  OutlinedButton.icon(
+                    onPressed: canAdd ? () => _editItem() : null,
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(canAdd ? 'Add a product' : 'List is full ($maxItems products)'),
                   ),
-                const SizedBox(height: 20),
-                if (_canEdit)
+                  const SizedBox(height: 16),
                   GlowButton(
-                    label: 'Save Dream Gifts',
-                    icon: Icons.favorite_rounded,
+                    label: _dirty ? 'Save Dream Gifts' : 'Saved',
+                    icon: _dirty ? Icons.favorite_rounded : Icons.check_rounded,
                     gradient: DesignTokens.greenGradient,
                     loading: _saving,
-                    onPressed: _save,
+                    onPressed: _dirty ? _save : null,
                   ),
+                ],
               ],
             ),
     );
   }
 }
 
-/// Type-and-press-enter chips for a comma-separated wishlist field.
-class _ChipSection extends StatefulWidget {
-  final String emoji;
-  final String title;
-  final String hint;
-  final Color color;
-  final List<String> values;
-  final bool enabled;
-  final ValueChanged<List<String>> onChanged;
-
-  const _ChipSection({
-    required this.emoji,
-    required this.title,
-    required this.hint,
-    required this.color,
-    required this.values,
-    required this.enabled,
-    required this.onChanged,
-  });
+/// Bottom sheet for adding or editing one product.
+class _ProductEditor extends StatefulWidget {
+  final WishItem? initial;
+  const _ProductEditor({this.initial});
 
   @override
-  State<_ChipSection> createState() => _ChipSectionState();
+  State<_ProductEditor> createState() => _ProductEditorState();
 }
 
-class _ChipSectionState extends State<_ChipSection> {
-  final _ctrl = TextEditingController();
+class _SpecRow {
+  final TextEditingController label;
+  final TextEditingController value;
+  _SpecRow(String l, String v)
+      : label = TextEditingController(text: l),
+        value = TextEditingController(text: v);
+  void dispose() {
+    label.dispose();
+    value.dispose();
+  }
+}
+
+class _ProductEditorState extends State<_ProductEditor> {
+  static const _presets = ['Size', 'Colour', 'Model', 'Variant', 'Material', 'Storage'];
+  static const _maxSpecs = 12;
+
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late final _brand = TextEditingController(text: widget.initial?.brand);
+  late final _budget = TextEditingController(text: widget.initial?.budget);
+  late final _link = TextEditingController(text: widget.initial?.link);
+  late final _notes = TextEditingController(text: widget.initial?.notes);
+  late final List<_SpecRow> _specs = [
+    for (final s in widget.initial?.specs ?? const <WishSpec>[]) _SpecRow(s.label, s.value),
+  ];
+  late int _quantity = widget.initial?.quantity ?? 1;
+  late WishPriority? _priority = widget.initial?.priority;
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    for (final c in [_title, _brand, _budget, _link, _notes]) {
+      c.dispose();
+    }
+    for (final s in _specs) {
+      s.dispose();
+    }
     super.dispose();
   }
 
-  void _add() {
-    final parts = _ctrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty);
-    final next = [...widget.values];
-    for (final p in parts) {
-      if (!next.any((v) => v.toLowerCase() == p.toLowerCase())) next.add(p);
-    }
-    _ctrl.clear();
-    widget.onChanged(next);
+  void _addSpec([String label = '']) {
+    if (_specs.length >= _maxSpecs) return;
+    setState(() => _specs.add(_SpecRow(label, '')));
+  }
+
+  void _submit() {
+    final title = _title.text.trim();
+    if (title.isEmpty) return;
+    Navigator.pop(
+      context,
+      WishItem(
+        title: title,
+        brand: _brand.text.trim(),
+        specs: [
+          for (final s in _specs)
+            if (s.value.text.trim().isNotEmpty) WishSpec(s.label.text.trim(), s.value.text.trim()),
+        ],
+        quantity: _quantity,
+        budget: _budget.text.trim(),
+        priority: _priority,
+        link: _link.text.trim(),
+        notes: _notes.text.trim(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final usedLabels = _specs.map((s) => s.label.text.trim().toLowerCase()).toSet();
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: FrostedCard(
-        blur: false,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.9,
+        maxChildSize: 0.95,
+        minChildSize: 0.5,
+        builder: (context, scroll) => Column(
           children: [
-            Text('${widget.emoji}  ${widget.title}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-            if (widget.values.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+              child: Row(
                 children: [
-                  for (final v in widget.values)
-                    InputChip(
-                      label: Text(v),
-                      labelStyle: TextStyle(color: widget.color, fontWeight: FontWeight.w700),
-                      backgroundColor: widget.color.withValues(alpha: 0.14),
-                      side: BorderSide(color: widget.color.withValues(alpha: 0.5)),
-                      deleteIconColor: widget.color,
-                      onDeleted: widget.enabled
-                          ? () => widget.onChanged([...widget.values]..remove(v))
-                          : null,
-                    ),
+                  Expanded(
+                    child: Text(widget.initial == null ? 'Add a product' : 'Edit product',
+                        style: DesignTokens.display(28)),
+                  ),
+                  IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
                 ],
               ),
-            ],
-            if (widget.enabled) ...[
-              const SizedBox(height: 10),
-              TextField(
-                controller: _ctrl,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _add(),
-                decoration: InputDecoration(
-                  hintText: widget.hint,
-                  isDense: true,
-                  suffixIcon: IconButton(onPressed: _add, icon: const Icon(Icons.add_circle_rounded)),
+            ),
+            Expanded(
+              child: ListView(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                children: [
+                  TextField(
+                    controller: _title,
+                    autofocus: widget.initial == null,
+                    maxLength: 120,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Product name *',
+                      hintText: 'e.g. Noise-cancelling earbuds',
+                    ),
+                  ),
+                  TextField(
+                    controller: _brand,
+                    maxLength: 60,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Brand (optional)', hintText: 'e.g. Sony'),
+                  ),
+                  const SizedBox(height: 6),
+                  const _Label('Specifications'),
+                  for (var i = 0; i < _specs.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 110,
+                            child: TextField(
+                              controller: _specs[i].label,
+                              maxLength: 40,
+                              textCapitalization: TextCapitalization.words,
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                hintText: 'Label',
+                                isDense: true,
+                                counterText: '',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _specs[i].value,
+                              maxLength: 120,
+                              decoration: const InputDecoration(
+                                hintText: 'Value, e.g. M / Navy / 128 GB',
+                                isDense: true,
+                                counterText: '',
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove spec',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() => _specs.removeAt(i).dispose()),
+                            icon: const Icon(Icons.remove_circle_outline_rounded, color: Colors.white54),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_specs.length < _maxSpecs)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final p in _presets)
+                          if (!usedLabels.contains(p.toLowerCase()))
+                            ActionChip(
+                              avatar: const Icon(Icons.add_rounded, size: 16),
+                              label: Text(p),
+                              onPressed: () => _addSpec(p),
+                            ),
+                        ActionChip(
+                          avatar: const Icon(Icons.tune_rounded, size: 16),
+                          label: const Text('Custom'),
+                          onPressed: _addSpec,
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 18),
+                  const _Label('How much do you want it?'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in WishPriority.values)
+                        ChoiceChip(
+                          label: Text('${p.emoji} ${p.label}'),
+                          selected: _priority == p,
+                          onSelected: (sel) => setState(() => _priority = sel ? p : null),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _Label('Quantity'),
+                          Row(
+                            children: [
+                              IconButton.filledTonal(
+                                onPressed: _quantity > 1 ? () => setState(() => _quantity--) : null,
+                                icon: const Icon(Icons.remove_rounded),
+                              ),
+                              SizedBox(
+                                width: 36,
+                                child: Text('$_quantity',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                              ),
+                              IconButton.filledTonal(
+                                onPressed: _quantity < 20 ? () => setState(() => _quantity++) : null,
+                                icon: const Icon(Icons.add_rounded),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 20),
+                          child: TextField(
+                            controller: _budget,
+                            maxLength: 40,
+                            decoration: const InputDecoration(
+                              labelText: 'Approx. price',
+                              hintText: 'e.g. ₹1,500',
+                              counterText: '',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _link,
+                    maxLength: 500,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Product link (optional)',
+                      prefixIcon: Icon(Icons.link_rounded),
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _notes,
+                    maxLength: 300,
+                    maxLines: 3,
+                    minLines: 1,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Anything else? (optional)',
+                      hintText: 'e.g. any colour except pink is fine',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: GlowButton(
+                  label: widget.initial == null ? 'Add to my list' : 'Update product',
+                  icon: Icons.check_rounded,
+                  gradient: DesignTokens.greenGradient,
+                  onPressed: _title.text.trim().isEmpty ? null : _submit,
                 ),
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _Label extends StatelessWidget {
+  final String text;
+  const _Label(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: DesignTokens.warmGold)),
+      );
 }

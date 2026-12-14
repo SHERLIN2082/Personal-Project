@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'wonderland_scene.dart';
 
-bool get sceneSupported => Platform.isAndroid || Platform.isIOS;
+bool get sceneSupported => Platform.isIOS;
 
 Widget buildSceneView({
   required SceneCallbacks callbacks,

@@ -158,8 +158,6 @@ class _CelebrationScreenState extends ConsumerState<CelebrationScreen>
                                 .scaleXY(begin: 0.3, end: 1, duration: 900.ms, curve: Curves.elasticOut)
                                 .then()
                                 .shimmer(duration: 1800.ms, color: Colors.white),
-                          const SizedBox(height: 10),
-                          Tag(widget.chosenPerson.category, color: categoryColor(widget.chosenPerson.category)),
                           const SizedBox(height: 14),
                           const Text(
                             '🤫 Shh, keep it secret until the Grand Reveal!',

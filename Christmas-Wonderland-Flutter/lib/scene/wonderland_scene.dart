@@ -16,7 +16,7 @@ abstract class SceneHandle {
 }
 
 /// Whether a real three.js scene can run on this platform
-/// (Android/iOS WebView, or the browser). Elsewhere — desktop, tests — the
+/// (iOS WebView, or the browser). Elsewhere — desktop, tests — the
 /// backdrop keeps its painted fallback.
 bool get sceneSupported => impl.sceneSupported;
 

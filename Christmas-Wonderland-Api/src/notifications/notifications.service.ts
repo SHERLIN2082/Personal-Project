@@ -231,7 +231,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         heading: 'Your ornament is waiting',
         greetingName: this.firstName(p.name),
         paragraphs: [
-          "You haven't drawn your Secret Santa child yet. The mystery ornaments are going fast!",
+          "You haven't drawn your Secret Santa child yet. The mystery gifts are going fast!",
           'Open Christmas Wonderland, pick an ornament from the deck and start planning a wonderful surprise.',
         ],
         ...this.cta(),

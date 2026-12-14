@@ -1,20 +1,73 @@
 import { Body, Controller, Get, Put, Req, UseGuards } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsArray, IsOptional, IsString, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Participant } from '../entities/participant.entity';
 import { WishlistService } from './wishlist.service';
 
+class WishlistSpecDto {
+  @IsString()
+  @MaxLength(40)
+  label: string;
+
+  @IsString()
+  @MaxLength(120)
+  value: string;
+}
+
 class WishlistItemDto {
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
   title: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(60)
+  brand?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @ValidateNested({ each: true })
+  @Type(() => WishlistSpecDto)
+  specs?: WishlistSpecDto[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  quantity?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  budget?: string;
+
+  @IsOptional()
+  @IsIn(['MUST', 'LOVE', 'NICE'])
+  priority?: 'MUST' | 'LOVE' | 'NICE';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
   link?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(300)
   notes?: string;
 }
 
@@ -37,6 +90,7 @@ class UpdateWishlistBodyDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(25)
   @ValidateNested({ each: true })
   @Type(() => WishlistItemDto)
   items?: WishlistItemDto[];

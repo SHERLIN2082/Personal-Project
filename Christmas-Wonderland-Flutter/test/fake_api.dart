@@ -40,15 +40,18 @@ class FakeApiClient extends ApiClient {
 
   @override
   Future<Map<String, dynamic>> getChildProfile() async => {
-        'child': {'id': 2, 'name': 'Bob Holly', 'category': 'Consultant'},
+        'child': {'id': 2, 'name': 'Bob Holly'},
         'wishlist': {
-          'interests': 'board games, baking',
-          'hobbies': 'trekking',
-          'favoriteColors': 'forest green',
-          'favoriteBrands': '',
-          'doNotWant': 'scented candles',
           'items': [
-            {'title': 'Kindle Paperwhite', 'link': 'https://example.com/kindle'},
+            {
+              'title': 'Kindle Paperwhite',
+              'brand': 'Amazon',
+              'specs': [
+                {'label': 'Storage', 'value': '16 GB'},
+              ],
+              'priority': 'MUST',
+              'link': 'https://example.com/kindle',
+            },
           ],
         },
         'clues': [
@@ -163,8 +166,8 @@ class FakeApiClient extends ApiClient {
         'audience': 'PEOPLE',
         'createdAt': '2026-12-11T05:00:00.000Z',
         'people': [
-          {'id': 2, 'name': 'Bob Holly', 'category': 'Employee', 'done': true, 'completedAt': '2026-12-12T06:00:00.000Z'},
-          {'id': 3, 'name': 'Cara Frost', 'category': 'Intern', 'done': false, 'completedAt': null},
+          {'id': 2, 'name': 'Bob Holly', 'done': true, 'completedAt': '2026-12-12T06:00:00.000Z'},
+          {'id': 3, 'name': 'Cara Frost', 'done': false, 'completedAt': null},
         ],
       };
 
@@ -195,10 +198,10 @@ class FakeApiClient extends ApiClient {
   @override
   Future<Map<String, dynamic>> getHallOfFame() async => {
         'leaderboard': [
-          {'rank': 1, 'name': 'Bob Holly', 'category': 'Consultant', 'points': 90, 'isMe': false},
-          {'rank': 2, 'name': 'Alice Frost', 'category': 'Employee', 'points': 75, 'isMe': true},
-          {'rank': 3, 'name': 'Cara Snow', 'category': 'Intern', 'points': 40, 'isMe': false},
-          {'rank': 4, 'name': 'Dev Pine', 'category': 'Employee', 'points': 10, 'isMe': false},
+          {'rank': 1, 'name': 'Bob Holly', 'points': 90, 'isMe': false},
+          {'rank': 2, 'name': 'Alice Frost', 'points': 75, 'isMe': true},
+          {'rank': 3, 'name': 'Cara Snow', 'points': 40, 'isMe': false},
+          {'rank': 4, 'name': 'Dev Pine', 'points': 10, 'isMe': false},
         ],
         'me': {'rank': 2, 'points': 75, 'nextBadge': {'name': 'Reindeer Wrangler', 'pointsThreshold': 150}},
         'badges': [
@@ -254,12 +257,17 @@ class FakeApiClient extends ApiClient {
         'canEdit': true,
         'cutoffAt': '2026-12-20T18:30:00.000Z',
         'wishlist': {
-          'interests': 'board games, baking',
-          'hobbies': '',
-          'favoriteColors': '',
-          'favoriteBrands': '',
-          'doNotWant': '',
-          'items': <Map<String, dynamic>>[],
+          'items': [
+            {
+              'title': 'Wool hoodie',
+              'specs': [
+                {'label': 'Size', 'value': 'L'},
+                {'label': 'Colour', 'value': 'Forest green'},
+              ],
+              'quantity': 1,
+              'budget': '₹2,000',
+            },
+          ],
         },
       };
 
@@ -288,6 +296,6 @@ class FakeApiClient extends ApiClient {
 
   @override
   Future<List<Participant>> getAvailablePicks() async => const [
-        Participant(id: 2, name: 'Bob', category: 'Employee'),
+        Participant(id: 2, name: 'Bob'),
       ];
 }

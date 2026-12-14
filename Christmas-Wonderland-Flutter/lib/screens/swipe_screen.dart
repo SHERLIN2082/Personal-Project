@@ -21,10 +21,7 @@ class SwipeScreen extends ConsumerStatefulWidget {
 
 class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   final CardSwiperController _swiperController = CardSwiperController();
-  List<Participant> _allCards = [];
-  List<Participant> _filteredCards = [];
-  String _selectedCategory = 'All';
-  String _search = '';
+  List<Participant> _cards = [];
   bool _loading = true;
   bool _submitting = false;
   String? _error;
@@ -50,30 +47,24 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
     try {
       final list = await ref.read(apiClientProvider).getAvailablePicks();
       if (!mounted) return;
-      _allCards = list;
-      _applyFilters();
-      setState(() => _loading = false);
+      setState(() {
+        _cards = list;
+        _deckSeed++;
+        _loading = false;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Could not load the ornament deck. Please retry.';
+        _error = 'The elves couldn\'t bring out the gifts. Please retry.';
         _loading = false;
       });
     }
   }
 
-  void _applyFilters() {
-    _filteredCards = _allCards
-        .where((p) => _selectedCategory == 'All' || p.category == _selectedCategory)
-        .where((p) => _search.isEmpty || p.name.toLowerCase().contains(_search.toLowerCase()))
-        .toList();
-    _deckSeed++;
-  }
-
   void _shuffleDeck() {
     HapticFeedback.selectionClick();
     setState(() {
-      _filteredCards.shuffle(Random());
+      _cards.shuffle(Random());
       _deckSeed++;
     });
   }
@@ -120,74 +111,48 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   @override
   Widget build(BuildContext context) {
     return FestiveScaffold(
-      title: 'Ornament Deck',
+      title: 'Elf\'s Choice',
       mode: SceneMode.deck,
-      actions: [
-        IconButton(
-          tooltip: 'Shuffle deck',
-          onPressed: _filteredCards.length > 1 ? _shuffleDeck : null,
-          icon: const Icon(Icons.shuffle_rounded, color: DesignTokens.warmGold),
-        ),
-      ],
       body: _buildBody(),
     );
   }
 
   Widget _buildBody() {
-    if (_loading) return const OrnamentLoader(label: 'Hanging the ornaments…');
+    if (_loading) return const OrnamentLoader(label: 'The elves are wrapping the gifts…');
     if (_error != null) return ErrorRetry(message: _error!, onRetry: _loadAvailable);
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          child: TextField(
-            decoration: const InputDecoration(
-              hintText: 'Search by name…',
-              prefixIcon: Icon(Icons.search_rounded),
-              isDense: true,
-            ),
-            onChanged: (val) => setState(() {
-              _search = val;
-              _applyFilters();
-            }),
-          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 2, 16, 8),
+          child: _ElfIntro(),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: ['All', 'Employee', 'Consultant', 'Intern'].map((cat) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(cat),
-                          selected: _selectedCategory == cat,
-                          onSelected: (_) => setState(() {
-                            _selectedCategory = cat;
-                            _applyFilters();
-                          }),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+              Tag(
+                '${_cards.length} ${_cards.length == 1 ? 'gift' : 'gifts'} waiting to be picked',
+                icon: Icons.redeem_rounded,
               ),
-              const SizedBox(width: 8),
-              Tag('${_filteredCards.length} left', icon: Icons.style_rounded),
+              TextButton.icon(
+                onPressed: _cards.length > 1 && !_submitting ? _shuffleDeck : null,
+                style: TextButton.styleFrom(foregroundColor: DesignTokens.warmGold),
+                icon: const Icon(Icons.shuffle_rounded, size: 18),
+                label: const Text('Shuffle the Deck'),
+              ),
             ],
           ),
         ),
-        if (_filteredCards.isEmpty)
+        if (_cards.isEmpty)
           const Expanded(
             child: EmptyState(
               emoji: '🎄',
               title: 'Nothing under the tree',
-              message: 'No ornaments match this filter. Try another category.',
+              message: 'Every gift has been picked. The elves are all out of wrapping paper!',
             ),
           )
         else
@@ -197,22 +162,21 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
               child: CardSwiper(
                 key: ValueKey('deck_$_deckSeed'),
                 controller: _swiperController,
-                cardsCount: _filteredCards.length,
-                numberOfCardsDisplayed: min(3, _filteredCards.length),
+                cardsCount: _cards.length,
+                numberOfCardsDisplayed: min(3, _cards.length),
                 backCardOffset: const Offset(0, 34),
                 scale: 0.92,
                 isLoop: true,
                 allowedSwipeDirection: const AllowedSwipeDirection.only(left: true, right: true),
                 onSwipe: (previousIndex, currentIndex, direction) async {
                   if (direction == CardSwiperDirection.right) {
-                    return _confirmAndPick(_filteredCards[previousIndex], previousIndex + 1);
+                    return _confirmAndPick(_cards[previousIndex], previousIndex + 1);
                   }
                   HapticFeedback.lightImpact();
                   return true;
                 },
                 cardBuilder: (context, index, dx, __) => OrnamentCard(
                   number: index + 1,
-                  category: _filteredCards[index].category,
                   dragPercent: dx.toDouble(),
                 ),
               ),
@@ -233,7 +197,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                     Colors.white.withValues(alpha: 0.12),
                     Colors.white.withValues(alpha: 0.06),
                   ]),
-                  onPressed: _submitting || _filteredCards.isEmpty
+                  onPressed: _submitting || _cards.isEmpty
                       ? null
                       : () => _swiperController.swipe(CardSwiperDirection.left),
                 ),
@@ -246,7 +210,7 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
                   height: 54,
                   gradient: DesignTokens.greenGradient,
                   loading: _submitting,
-                  onPressed: _submitting || _filteredCards.isEmpty
+                  onPressed: _submitting || _cards.isEmpty
                       ? null
                       : () => _swiperController.swipe(CardSwiperDirection.right),
                 ),
@@ -264,23 +228,73 @@ class _SwipeScreenState extends ConsumerState<SwipeScreen> {
   }
 }
 
+/// The elf mascot who hosts the draw.
+class _ElfIntro extends StatelessWidget {
+  const _ElfIntro();
+
+  @override
+  Widget build(BuildContext context) {
+    return FrostedCard(
+      accent: DesignTokens.mint,
+      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: DesignTokens.greenGradient,
+              border: Border.all(color: DesignTokens.warmGold, width: 2),
+              boxShadow: [
+                BoxShadow(color: DesignTokens.mint.withValues(alpha: 0.35), blurRadius: 14),
+              ],
+            ),
+            child: const Text('🧝', style: TextStyle(fontSize: 30)),
+          )
+              .animate(onPlay: (c) => c.repeat(reverse: true))
+              .rotate(begin: -0.05, end: 0.05, duration: 1400.ms, curve: Curves.easeInOut),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: TextStyle(fontSize: 13, height: 1.4),
+                children: [
+                  TextSpan(
+                    text: 'Psst! I wrapped everyone in the same paper. ',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: 'Skip the gifts you\'re not sure about and Choose when one feels right. '
+                        'Your pick stays our secret.',
+                    style: TextStyle(color: DesignTokens.mutedText),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms).slideY(begin: -0.1);
+  }
+}
+
 /// A mystery gift card: wrapped present with a foil shimmer. The person's
 /// identity stays hidden until the ribbon is untied.
 class OrnamentCard extends StatelessWidget {
   final int number;
-  final String category;
   final double dragPercent;
 
   const OrnamentCard({
     super.key,
     required this.number,
-    required this.category,
     this.dragPercent = 0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final gradient = categoryGradient(category);
+    const gradient = DesignTokens.redGradient;
     final skip = (-dragPercent / 100).clamp(0.0, 1.0);
     final choose = (dragPercent / 100).clamp(0.0, 1.0);
 
@@ -307,8 +321,6 @@ class OrnamentCard extends StatelessWidget {
                     .animate(onPlay: (c) => c.repeat(reverse: true))
                     .moveY(begin: -4, end: 4, duration: 1800.ms, curve: Curves.easeInOut),
                 const SizedBox(height: 20),
-                Tag(category, color: Colors.white),
-                const SizedBox(height: 10),
                 Text('Mystery Gift', style: DesignTokens.display(36, color: Colors.white)),
                 Text(
                   '#$number',

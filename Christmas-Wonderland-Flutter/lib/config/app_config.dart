@@ -1,10 +1,9 @@
 class AppConfig {
   /// The deployed API. To test against a local backend instead, pass e.g.
-  /// `--dart-define=API_BASE_URL=http://10.0.2.2:3000` (Android emulator)
-  /// or `http://localhost:3000` (Chrome / desktop).
+  /// `--dart-define=API_BASE_URL=http://localhost:3000`.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://personal-project-ten-nu.vercel.app/',
+    defaultValue: 'https://personal-project-iota-nine.vercel.app',
   );
 
   /// Google OAuth "Web application" client ID. It must be the same as the

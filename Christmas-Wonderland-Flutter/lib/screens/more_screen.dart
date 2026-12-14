@@ -43,22 +43,14 @@ class MoreScreen extends ConsumerWidget {
           children: [
             Row(
               children: [
-                OrnamentAvatar(name: user?.name ?? '?', size: 54, gradient: categoryGradient(user?.category ?? '')),
+                OrnamentAvatar(name: user?.name ?? '?', size: 54),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(user?.name ?? 'Friend', style: DesignTokens.display(28)),
-                      Row(
-                        children: [
-                          Tag(user?.category ?? '', color: categoryColor(user?.category ?? '')),
-                          if (isAdmin) ...[
-                            const SizedBox(width: 6),
-                            const Tag('Head Elf', icon: Icons.shield_rounded),
-                          ],
-                        ],
-                      ),
+                      if (isAdmin) const Tag('Head Elf', icon: Icons.shield_rounded),
                     ],
                   ),
                 ),

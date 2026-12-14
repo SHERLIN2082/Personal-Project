@@ -20,7 +20,7 @@ class _SavedSession extends SecureStorageService {
 
   @override
   Future<Participant?> getUser() async =>
-      Participant(id: 1, name: 'Test User', category: 'Employee', role: role);
+      Participant(id: 1, name: 'Test User', role: role);
 
   @override
   Future<void> saveSession(String token, Participant user) async {}

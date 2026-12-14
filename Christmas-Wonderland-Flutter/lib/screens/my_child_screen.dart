@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/wish_item.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_client.dart';
 import '../scene/scene_controller.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
+import '../widgets/wish_product_card.dart';
 import 'main_shell_screen.dart';
 import 'swipe_screen.dart';
 
@@ -91,7 +93,7 @@ class _MyChildScreenState extends ConsumerState<MyChildScreen> {
         title: 'No child yet',
         message:
             'Draw a mystery ornament to discover who you\'ll be spoiling this Christmas.',
-        actionLabel: 'Open the Ornament Deck',
+        actionLabel: 'Open Elf\'s Choice',
         onAction: () async {
           await Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => const SwipeScreen()));
@@ -105,7 +107,6 @@ class _MyChildScreenState extends ConsumerState<MyChildScreen> {
     final clues =
         (_data!['clues'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
     final name = child['name'] as String? ?? '';
-    final category = child['category'] as String? ?? '';
 
     var i = 0;
     Widget enter(Widget w) => w
@@ -120,14 +121,11 @@ class _MyChildScreenState extends ConsumerState<MyChildScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
         children: [
           enter(FrostedCard(
-            accent: categoryColor(category),
+            accent: DesignTokens.warmGold,
             padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
             child: Column(
               children: [
-                OrnamentAvatar(
-                        name: name,
-                        size: 92,
-                        gradient: categoryGradient(category))
+                OrnamentAvatar(name: name, size: 92)
                     .animate(onPlay: (c) => c.repeat(reverse: true))
                     .rotate(
                         begin: -0.03,
@@ -148,15 +146,8 @@ class _MyChildScreenState extends ConsumerState<MyChildScreen> {
                     textAlign: TextAlign.center,
                     style: DesignTokens.display(40)),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Tag(category, color: categoryColor(category)),
-                    const SizedBox(width: 8),
-                    const Tag('Top secret',
-                        color: Colors.white70, icon: Icons.lock_rounded),
-                  ],
-                ),
+                const Tag('Top secret',
+                    color: Colors.white70, icon: Icons.lock_rounded),
               ],
             ),
           )),
@@ -373,126 +364,24 @@ class _WishlistView extends StatelessWidget {
   final Map<String, dynamic> wishlist;
   const _WishlistView({required this.wishlist});
 
-  List<String> _split(String? s) => (s ?? '')
-      .split(RegExp(r'[,\n]'))
-      .map((e) => e.trim())
-      .where((e) => e.isNotEmpty)
-      .toList();
-
   @override
   Widget build(BuildContext context) {
-    final groups = [
-      (
-        'Interests',
-        '✨',
-        _split(wishlist['interests'] as String?),
-        DesignTokens.warmGold
-      ),
-      (
-        'Hobbies',
-        '🎨',
-        _split(wishlist['hobbies'] as String?),
-        DesignTokens.ice
-      ),
-      (
-        'Favourite colours',
-        '🌈',
-        _split(wishlist['favoriteColors'] as String?),
-        const Color(0xFFFF80AB)
-      ),
-      (
-        'Favourite brands',
-        '🏷️',
-        _split(wishlist['favoriteBrands'] as String?),
-        DesignTokens.mint
-      ),
-      (
-        'Please avoid',
-        '🚫',
-        _split(wishlist['doNotWant'] as String?),
-        const Color(0xFFFF8A80)
-      ),
-    ].where((g) => g.$3.isNotEmpty).toList();
-    final items = (wishlist['items'] as List<dynamic>? ?? [])
-        .cast<Map<String, dynamic>>();
-
-    return FrostedCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (groups.isEmpty && items.isEmpty)
-            const Text('Their wishlist is empty so far.',
-                style: TextStyle(color: DesignTokens.mutedText)),
-          for (final (label, emoji, values, color) in groups) ...[
-            Text('$emoji  $label',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 13.5)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [for (final v in values) Tag(v, color: color)],
-            ),
-            const SizedBox(height: 14),
-          ],
-          if (items.isNotEmpty) ...[
-            const Text('🎯  Wish items',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-            const SizedBox(height: 8),
-            for (final item in items)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item['title'] as String? ?? '',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if ((item['notes'] as String?)?.isNotEmpty == true)
-                      Text(item['notes'] as String,
-                          style: const TextStyle(
-                              color: DesignTokens.mutedText, fontSize: 13)),
-                    if ((item['link'] as String?)?.isNotEmpty == true)
-                      GestureDetector(
-                        onTap: () {
-                          Clipboard.setData(
-                              ClipboardData(text: item['link'] as String));
-                          showFestiveSnack(context, 'Link copied to clipboard');
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.link_rounded,
-                                  size: 16, color: DesignTokens.ice),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  item['link'] as String,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: DesignTokens.ice, fontSize: 13),
-                                ),
-                              ),
-                              const Icon(Icons.copy_rounded,
-                                  size: 14, color: Colors.white54),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ],
-      ),
+    final items = (wishlist['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(WishItem.fromJson)
+        .where((i) => i.title.isNotEmpty)
+        .toList();
+    if (items.isEmpty) {
+      return const FrostedCard(
+        child: Text('Their gift list is empty so far.',
+            style: TextStyle(color: DesignTokens.mutedText)),
+      );
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i++)
+          WishProductCard(item: items[i], index: i),
+      ],
     );
   }
 }

@@ -357,40 +357,17 @@ class Tag extends StatelessWidget {
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
           ],
-          Text(
-            text,
-            style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12.5),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
           ),
         ],
       ),
     );
-  }
-}
-
-/// Category colours used on cards, avatars and tags.
-Gradient categoryGradient(String category) {
-  switch (category) {
-    case 'Consultant':
-      return DesignTokens.greenGradient;
-    case 'Intern':
-      return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFB388FF), Color(0xFF7C4DFF), Color(0xFF311B92)],
-      );
-    default:
-      return DesignTokens.redGradient;
-  }
-}
-
-Color categoryColor(String category) {
-  switch (category) {
-    case 'Consultant':
-      return DesignTokens.mint;
-    case 'Intern':
-      return const Color(0xFFB388FF);
-    default:
-      return const Color(0xFFFF8A80);
   }
 }
 

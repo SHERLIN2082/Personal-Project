@@ -323,7 +323,7 @@ class ApiClient {
     }
   }
 
-  /// Everyone, for picking specific people: `[{id, name, category, hasEmail}]`.
+  /// Everyone, for picking specific people: `[{id, name, hasEmail}]`.
   Future<List<Map<String, dynamic>>> adminGetParticipants() async {
     try {
       final res = await _dio.get<List<dynamic>>('/admin/participants');

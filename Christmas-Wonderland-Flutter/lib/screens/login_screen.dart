@@ -266,7 +266,7 @@ class _TourSheetState extends State<_TourSheet> {
   static const _steps = [
     ('🎄', 'The Village', 'Count down to the Grand Reveal, watch Santa\'s workshop fill up, '
         'and collect points from the quiz, trivia and the advent calendar.'),
-    ('🎁', 'The Ornament Deck', 'Shuffle a deck of mystery gifts. Swipe to skip, then hold the '
+    ('🧝', 'Elf\'s Choice', 'Shuffle the deck of mystery gifts. Swipe to skip, then hold the '
         'ribbon to untie your Secret Santa child. The draw is final and anonymous.'),
     ('✉️', 'North Pole Mail', 'Read your child\'s Dream Gifts and clues, then send anonymous '
         'notes. Your own Santa can write to you too.'),

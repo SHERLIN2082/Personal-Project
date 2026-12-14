@@ -50,7 +50,7 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
     final role = serverUser['role'] as String?;
     if (cached == null || role == null || role == cached.role) return;
     ref.read(authProvider.notifier).refreshUser(
-          Participant(id: cached.id, name: cached.name, category: cached.category, role: role),
+          Participant(id: cached.id, name: cached.name, role: role),
         );
   }
 

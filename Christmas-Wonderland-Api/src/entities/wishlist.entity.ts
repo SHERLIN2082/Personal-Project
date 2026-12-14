@@ -1,8 +1,23 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
 
+export type WishlistPriority = 'MUST' | 'LOVE' | 'NICE';
+
+/** One label/value line of a product's specification, e.g. Size: M. */
+export interface WishlistSpec {
+  label: string;
+  value: string;
+}
+
+/** A product on someone's Dream Gifts list. */
 export interface WishlistItem {
   title: string;
+  brand?: string;
+  specs?: WishlistSpec[];
+  quantity?: number;
+  /** Free text such as "₹1,500" or "under ₹2k". */
+  budget?: string;
+  priority?: WishlistPriority;
   link?: string;
   notes?: string;
 }

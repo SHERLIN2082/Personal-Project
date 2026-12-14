@@ -5,25 +5,18 @@ A closed, Christmas-themed Secret Santa mobile app for our company.
 ## Repository Layout
 
 - `Christmas-Wonderland-Api/` — NestJS (TypeScript) + Mongoose + MongoDB
-- `Christmas-Wonderland-Flutter/` — Flutter (Dart, null-safe, Android-first, iOS/web-ready)
+- `Christmas-Wonderland-Flutter/` — Flutter (Dart, null-safe, web and iOS)
   - `three_scene/` — source of the animated three.js North Pole backdrop (bundled into `assets/three/`)
 - `docker-compose.yml` — Backend + MongoDB 7 services
 
 ## 1. Google Cloud Console Setup (OAuth 2.0)
 
-Create **three** OAuth 2.0 Client IDs in the same Google Cloud project:
+Create **two** OAuth 2.0 Client IDs in the same Google Cloud project:
 
 1. **Web application client** (used by the backend to verify `idToken`, and passed as `serverClientId` in Flutter):
    - Copy the **Web Client ID** and **Web Client Secret** into `Christmas-Wonderland-Api/.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
    - Pass the **Web Client ID** to Flutter via `--dart-define=GOOGLE_WEB_CLIENT_ID=<WEB_CLIENT_ID>`.
-2. **Android client**:
-   - Package name: your Android `applicationId` (e.g., `com.example.christmas_wonderland`).
-   - SHA-1 signing certificate fingerprint:
-     ```bash
-     keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android
-     ```
-     (Also add your release keystore SHA-1 for production builds.)
-3. **iOS client**:
+2. **iOS client**:
    - Bundle ID: your iOS `PRODUCT_BUNDLE_IDENTIFIER`.
 
 ## 2. Backend Setup & Seed
@@ -89,14 +82,12 @@ The project has no platform folders checked in yet. Generate them once:
 
 ```bash
 cd Christmas-Wonderland-Flutter
-flutter create --platforms=android,ios,web --project-name christmas_wonderland .
+flutter create --platforms=ios,web --project-name christmas_wonderland .
 ```
-
-For Android **release** builds, add `<uses-permission android:name="android.permission.INTERNET"/>` to `android/app/src/main/AndroidManifest.xml` (debug builds already have it).
 
 ### The 3D backdrop
 
-A single three.js scene (snowy village, aurora, glowing tree, Santa's sleigh, fireworks) lives behind every screen. Each screen picks a camera "mode", and celebrations fire fireworks. It runs in a WebView on Android/iOS and in an iframe on web. On desktop, in tests, or if WebGL fails, a hand-painted Flutter backdrop is shown instead. It also downgrades itself on slow phones and pauses when the app is in the background.
+A single three.js scene (snowy village, aurora, glowing tree, Santa's sleigh, fireworks) lives behind every screen. Each screen picks a camera "mode", and celebrations fire fireworks. It runs in a WebView on iOS and in an iframe on web. On desktop, in tests, or if WebGL fails, a hand-painted Flutter backdrop is shown instead. It also downgrades itself on slow phones and pauses when the app is in the background.
 
 The built bundle `assets/three/wonderland.js` is kept in the repo, so you only need Node to *change* the scene:
 
@@ -110,12 +101,12 @@ npm run build      # or: npm run watch
 
 Fonts (Mountains of Christmas, Quicksand) are bundled under `assets/fonts/` with their licences.
 
-The app talks to the deployed API at `https://personal-project-sigma-lyart.vercel.app` by default, so `API_BASE_URL` is optional. To use a local backend instead, pass it explicitly. On the Android emulator `10.0.2.2` maps to your PC's `localhost`:
+The app talks to the deployed API at `https://personal-project-iota-nine.vercel.app` by default, so `API_BASE_URL` is optional. To use a local backend instead, pass it explicitly:
 
 ```bash
 cd Christmas-Wonderland-Flutter
 flutter pub get
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000 --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:3000 --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 ```
 
 Run Flutter tests:
@@ -123,13 +114,6 @@ Run Flutter tests:
 ```bash
 cd Christmas-Wonderland-Flutter
 flutter test
-```
-
-Build a release APK:
-
-```bash
-cd Christmas-Wonderland-Flutter
-flutter build apk --release --dart-define=GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 ```
 
 ## 4. Features

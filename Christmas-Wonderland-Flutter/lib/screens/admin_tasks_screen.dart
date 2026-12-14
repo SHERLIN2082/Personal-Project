@@ -15,9 +15,6 @@ String _shortDate(String iso) {
 
 const _audienceLabels = {
   'ALL': 'Everyone',
-  'Employee': 'Employees',
-  'Intern': 'Interns',
-  'Consultant': 'Consultants',
   'PEOPLE': 'Specific people',
 };
 
@@ -127,7 +124,7 @@ class _TaskRow extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              Tag(_audienceLabels[task['audience']] ?? '', color: DesignTokens.ice, icon: Icons.group_rounded),
+              Tag(_audienceLabels[task['audience']] ?? 'A group', color: DesignTokens.ice, icon: Icons.group_rounded),
               Tag('+${task['pointsReward']} pts', icon: Icons.star_rounded),
               if (due != null) Tag('Due ${_shortDate(due)}', color: DesignTokens.aurora, icon: Icons.event_rounded),
             ],
@@ -389,7 +386,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
                     onChanged: (v) => setState(() => v == true ? _chosen.add(id) : _chosen.remove(id)),
                     title: Text(p['name'] as String),
                     subtitle: Text(
-                      '${p['category']}${p['hasEmail'] == true ? '' : ' · no email'}',
+                      p['hasEmail'] == true ? 'Email on file' : 'No email',
                       style: const TextStyle(fontSize: 12),
                     ),
                   );
@@ -529,13 +526,12 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                           leading: OrnamentAvatar(
                             name: p['name'] as String? ?? '',
                             size: 36,
-                            gradient: categoryGradient(p['category'] as String? ?? ''),
                           ),
                           title: Text(p['name'] as String? ?? ''),
                           subtitle: Text(
                             p['done'] == true && p['completedAt'] != null
                                 ? 'Done ${_shortDate(p['completedAt'] as String)}'
-                                : (p['category'] as String? ?? ''),
+                                : 'Not done yet',
                             style: const TextStyle(color: DesignTokens.mutedText, fontSize: 12.5),
                           ),
                           trailing: p['done'] == true

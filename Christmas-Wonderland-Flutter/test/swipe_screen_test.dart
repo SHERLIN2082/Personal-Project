@@ -12,8 +12,8 @@ class _FakeApiClient extends ApiClient {
 
   @override
   Future<List<Participant>> getAvailablePicks() async => const [
-        Participant(id: 2, name: 'Bob', category: 'Employee'),
-        Participant(id: 3, name: 'Charlie', category: 'Intern'),
+        Participant(id: 2, name: 'Bob'),
+        Participant(id: 3, name: 'Charlie'),
       ];
 }
 

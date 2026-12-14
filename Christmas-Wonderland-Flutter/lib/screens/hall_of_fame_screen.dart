@@ -298,7 +298,6 @@ class _RankRow extends StatelessWidget {
           OrnamentAvatar(
             name: entry['name'] as String? ?? '',
             size: 34,
-            gradient: categoryGradient(entry['category'] as String? ?? ''),
           ),
           const SizedBox(width: 12),
           Expanded(

@@ -33,7 +33,7 @@ void main() {
     ('trivia', const TriviaScreen(), 'Rudolph'),
     ('guess', const GuessSantaScreen(), 'Masala Chai'),
     ('reveal', const GrandRevealScreen(), 'The vault opens in'),
-    ('dream gifts', const DreamGiftsScreen(), 'board games'),
+    ('dream gifts', const DreamGiftsScreen(), 'Forest green'),
     ('quiz', const OnboardingScreen(), 'Masala Chai'),
     ('admin', const AdminConsoleScreen(), 'Participants'),
     ('my tasks', const Scaffold(body: MissionsScreen()), 'Decorate the pantry'),

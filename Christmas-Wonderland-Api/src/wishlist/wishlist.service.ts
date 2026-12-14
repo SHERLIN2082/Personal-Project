@@ -19,6 +19,28 @@ export interface UpdateWishlistDto {
   doNotWant?: string;
 }
 
+/** Trims every field, drops empty ones and blank spec rows. */
+function cleanItems(items: WishlistItem[] | undefined): WishlistItem[] | undefined {
+  if (!items) return undefined;
+  return items
+    .map((i) => {
+      const t = (s?: string) => (s ?? '').trim();
+      const specs = (i.specs ?? [])
+        .map((s) => ({ label: t(s.label), value: t(s.value) }))
+        .filter((s) => s.value.length > 0);
+      const item: WishlistItem = { title: t(i.title) };
+      if (t(i.brand)) item.brand = t(i.brand);
+      if (specs.length) item.specs = specs;
+      if (i.quantity && i.quantity > 1) item.quantity = i.quantity;
+      if (t(i.budget)) item.budget = t(i.budget);
+      if (i.priority) item.priority = i.priority;
+      if (t(i.link)) item.link = t(i.link);
+      if (t(i.notes)) item.notes = t(i.notes);
+      return item;
+    })
+    .filter((i) => i.title.length > 0);
+}
+
 @Injectable()
 export class WishlistService {
   constructor(
@@ -71,6 +93,8 @@ export class WishlistService {
       throw new BadRequestException('Wishlist editing cutoff has passed');
     }
 
+    const items = cleanItems(dto.items);
+
     return this.db.inTransaction(async (session) => {
       const existing = await this.wishlistModel
         .findOne({ participantId: userId })
@@ -83,7 +107,7 @@ export class WishlistService {
         existing.hobbies = dto.hobbies ?? existing.hobbies ?? null;
         existing.favoriteColors = dto.favoriteColors ?? existing.favoriteColors ?? null;
         existing.favoriteBrands = dto.favoriteBrands ?? existing.favoriteBrands ?? null;
-        existing.itemsJson = dto.items ?? existing.itemsJson ?? [];
+        existing.itemsJson = items ?? existing.itemsJson ?? [];
         existing.doNotWant = dto.doNotWant ?? existing.doNotWant ?? null;
         await existing.save({ session });
       } else {
@@ -97,7 +121,7 @@ export class WishlistService {
               hobbies: dto.hobbies ?? null,
               favoriteColors: dto.favoriteColors ?? null,
               favoriteBrands: dto.favoriteBrands ?? null,
-              itemsJson: dto.items ?? [],
+              itemsJson: items ?? [],
               doNotWant: dto.doNotWant ?? null,
             },
           ],
