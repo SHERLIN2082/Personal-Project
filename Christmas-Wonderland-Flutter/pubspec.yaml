@@ -32,6 +32,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   generate: true
@@ -53,3 +54,15 @@ flutter:
         - asset: assets/fonts/MountainsofChristmas-Regular.ttf
         - asset: assets/fonts/MountainsofChristmas-Bold.ttf
           weight: 700
+
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+  android: true
+  adaptive_icon_background: "#A00C24"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  ios: false
+  web:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    background_color: "#A00C24"
+    theme_color: "#A00C24"
