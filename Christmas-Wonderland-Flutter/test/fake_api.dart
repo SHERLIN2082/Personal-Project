@@ -196,22 +196,6 @@ class FakeApiClient extends ApiClient {
       ];
 
   @override
-  Future<Map<String, dynamic>> getHallOfFame() async => {
-        'leaderboard': [
-          {'rank': 1, 'name': 'Bob Holly', 'points': 90, 'isMe': false},
-          {'rank': 2, 'name': 'Alice Frost', 'points': 75, 'isMe': true},
-          {'rank': 3, 'name': 'Cara Snow', 'points': 40, 'isMe': false},
-          {'rank': 4, 'name': 'Dev Pine', 'points': 10, 'isMe': false},
-        ],
-        'me': {'rank': 2, 'points': 75, 'nextBadge': {'name': 'Reindeer Wrangler', 'pointsThreshold': 150}},
-        'badges': [
-          {'name': 'Twinkle Rookie', 'description': '25 pts', 'pointsThreshold': 25, 'emoji': '🌟', 'unlocked': true},
-          {'name': 'Tinsel Trainee', 'description': '75 pts', 'pointsThreshold': 75, 'emoji': '🎄', 'unlocked': true},
-          {'name': 'Reindeer Wrangler', 'description': '150 pts', 'pointsThreshold': 150, 'emoji': '🦌', 'unlocked': false},
-        ],
-      };
-
-  @override
   Future<Map<String, dynamic>> getAdvent() async => {
         'isActive': true,
         'totalPoints': 15,

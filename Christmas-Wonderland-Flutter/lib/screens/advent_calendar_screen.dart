@@ -10,7 +10,7 @@ import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
 
 /// 24 doors, one per December day. Today's door glows; open it for a
-/// surprise handful of points.
+/// little surprise.
 class AdventCalendarScreen extends ConsumerStatefulWidget {
   const AdventCalendarScreen({super.key});
 
@@ -59,11 +59,10 @@ class _AdventCalendarScreenState extends ConsumerState<AdventCalendarScreen> {
     try {
       final res = await ref.read(apiClientProvider).openAdventDoor();
       if (!mounted) return;
-      final pts = (res['pointsAwarded'] as num?)?.toInt() ?? 0;
       // Let the flip play before the reward lands.
       await Future.delayed(const Duration(milliseconds: 650));
       if (!mounted) return;
-      celebratePoints(context, ref, pts, label: res['message'] as String? ?? 'Ho ho ho!');
+      celebrate(context, ref, label: res['message'] as String? ?? 'Ho ho ho!');
       await _load();
     } on NetworkException catch (e) {
       if (mounted) showFestiveSnack(context, e.message, error: true);
@@ -87,7 +86,6 @@ class _AdventCalendarScreenState extends ConsumerState<AdventCalendarScreen> {
 
   Widget _grid() {
     final days = (_data['days'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
-    final total = (_data['totalPoints'] as num?)?.toInt() ?? 0;
     final active = _data['isActive'] == true;
 
     return ListView(
@@ -106,13 +104,6 @@ class _AdventCalendarScreenState extends ConsumerState<AdventCalendarScreen> {
                       : 'The calendar runs from 1 to 24 December. See you then!',
                   style: const TextStyle(height: 1.4, fontSize: 13.5),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                children: [
-                  Text('$total', style: DesignTokens.display(28, color: DesignTokens.warmGold, glow: false)),
-                  const Text('pts won', style: TextStyle(color: DesignTokens.mutedText, fontSize: 11)),
-                ],
               ),
             ],
           ),
@@ -133,7 +124,6 @@ class _AdventCalendarScreenState extends ConsumerState<AdventCalendarScreen> {
             return _Door(
               day: (d['day'] as num).toInt(),
               state: d['state'] as String? ?? 'locked',
-              points: (d['points'] as num?)?.toInt(),
               busy: _opening && d['state'] == 'today',
               onOpen: d['state'] == 'today' ? _openToday : null,
             ).animate().fadeIn(delay: (25 * i).ms).scaleXY(begin: 0.85, end: 1, curve: Curves.easeOutBack);
@@ -147,14 +137,12 @@ class _AdventCalendarScreenState extends ConsumerState<AdventCalendarScreen> {
 class _Door extends StatelessWidget {
   final int day;
   final String state; // opened | today | missed | locked
-  final int? points;
   final bool busy;
   final VoidCallback? onOpen;
 
   const _Door({
     required this.day,
     required this.state,
-    this.points,
     this.busy = false,
     this.onOpen,
   });
@@ -207,10 +195,6 @@ class _Door extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(_gifts[day % _gifts.length], style: const TextStyle(fontSize: 26)),
-          Text(
-            '+${points ?? 0}',
-            style: const TextStyle(color: DesignTokens.berry, fontWeight: FontWeight.w700, fontSize: 14),
-          ),
         ],
       ),
     );

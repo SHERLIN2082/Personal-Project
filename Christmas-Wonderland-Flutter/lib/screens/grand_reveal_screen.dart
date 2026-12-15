@@ -112,7 +112,7 @@ class _GrandRevealScreenState extends ConsumerState<GrandRevealScreen>
             const FrostedCard(
               child: Text(
                 'When the clock strikes zero, every Secret Santa is unmasked. '
-                'Until then, try guessing yours for bonus points!',
+                'Until then, try guessing who yours is!',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: DesignTokens.creamText, height: 1.5),
               ),

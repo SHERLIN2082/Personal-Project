@@ -36,9 +36,7 @@ class FestiveScaffold extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
-        appBar: title == null
-            ? null
-            : AppBar(title: Text(title!), actions: actions),
+        appBar: title == null ? null : AppBar(title: Text(title!), actions: actions),
         bottomNavigationBar: bottomBar,
         body: SafeArea(
           bottom: bottomBar == null,
@@ -111,8 +109,7 @@ class FrostedCard extends StatelessWidget {
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),
-          if (accent != null)
-            BoxShadow(color: accent!.withValues(alpha: 0.18), blurRadius: 26),
+          if (accent != null) BoxShadow(color: accent!.withValues(alpha: 0.18), blurRadius: 26),
         ],
       ),
       child: ClipRRect(
@@ -251,9 +248,7 @@ class GlowButton extends StatelessWidget {
     );
 
     if (enabled && shine) {
-      face = face
-          .animate(onPlay: (c) => c.repeat())
-          .shimmer(
+      face = face.animate(onPlay: (c) => c.repeat()).shimmer(
             delay: 2400.ms,
             duration: 1300.ms,
             color: Colors.white.withValues(alpha: 0.45),
@@ -269,47 +264,6 @@ class GlowButton extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────── small pieces
-
-class PointsPill extends StatelessWidget {
-  final int points;
-  final VoidCallback? onTap;
-  const PointsPill({super.key, required this.points, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        gradient: DesignTokens.goldGradient,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(color: DesignTokens.warmGold.withValues(alpha: 0.5), blurRadius: 16),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.star_rounded, color: Color(0xFF6D3B00), size: 20),
-          const SizedBox(width: 4),
-          TweenAnimationBuilder<int>(
-            tween: IntTween(begin: 0, end: points),
-            duration: const Duration(milliseconds: 1100),
-            curve: Curves.easeOutCubic,
-            builder: (_, v, __) => Text(
-              '$v',
-              style: const TextStyle(
-                color: Color(0xFF4A2800),
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    return onTap == null ? pill : _Pressable(onTap: onTap!, child: pill);
-  }
-}
 
 class SectionTitle extends StatelessWidget {
   final String text;
@@ -464,10 +418,8 @@ class CandyCaneProgress extends StatefulWidget {
   State<CandyCaneProgress> createState() => _CandyCaneProgressState();
 }
 
-class _CandyCaneProgressState extends State<CandyCaneProgress>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+class _CandyCaneProgressState extends State<CandyCaneProgress> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
 
   @override
   void dispose() {
@@ -709,11 +661,10 @@ class ErrorRetry extends StatelessWidget {
 
 // ─────────────────────────────────────────────────────────── rewards
 
-/// Floating "+25 ✨" reward that rises and fades, plus fireworks in the 3D scene.
-void celebratePoints(BuildContext context, WidgetRef ref, int points, {String? label}) {
-  if (points <= 0) return;
+/// A floating message that rises and fades, plus fireworks in the 3D scene.
+void celebrate(BuildContext context, WidgetRef ref, {required String label}) {
   HapticFeedback.mediumImpact();
-  ref.read(sceneProvider.notifier).burst(points >= 25 ? 5 : 3);
+  ref.read(sceneProvider.notifier).burst(4);
   final overlay = Overlay.maybeOf(context);
   if (overlay == null) return;
   late final OverlayEntry entry;
@@ -723,26 +674,25 @@ void celebratePoints(BuildContext context, WidgetRef ref, int points, {String? l
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('+$points', style: DesignTokens.display(72, color: DesignTokens.warmGold)),
-            if (label != null)
-              Container(
-                margin: const EdgeInsets.only(top: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xE6101D33),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: DesignTokens.warmGold.withValues(alpha: 0.5)),
-                ),
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    color: DesignTokens.creamText,
-                    fontWeight: FontWeight.w700,
-                    decoration: TextDecoration.none,
-                    fontSize: 15,
-                  ),
+            const Text('🎉', style: TextStyle(fontSize: 64, decoration: TextDecoration.none)),
+            Container(
+              margin: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xE6101D33),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: DesignTokens.warmGold.withValues(alpha: 0.5)),
+              ),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: DesignTokens.creamText,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.none,
+                  fontSize: 15,
                 ),
               ),
+            ),
           ],
         )
             .animate(onComplete: (_) => entry.remove())
@@ -783,10 +733,8 @@ class FairyLightGarland extends StatefulWidget {
   State<FairyLightGarland> createState() => _FairyLightGarlandState();
 }
 
-class _FairyLightGarlandState extends State<FairyLightGarland>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
+class _FairyLightGarlandState extends State<FairyLightGarland> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
 
   @override
   void dispose() {

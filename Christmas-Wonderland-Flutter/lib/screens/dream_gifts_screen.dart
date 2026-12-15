@@ -63,7 +63,7 @@ class _DreamGiftsScreenState extends ConsumerState<DreamGiftsScreen> {
       if (!mounted) return;
       _dirty = false;
       if (pts > 0) {
-        celebratePoints(context, ref, pts, label: 'Dream Gifts saved!');
+        celebrate(context, ref, label: 'Dream Gifts saved!');
       } else {
         showFestiveSnack(context, 'Dream Gifts saved! Your Santa will love this.');
       }

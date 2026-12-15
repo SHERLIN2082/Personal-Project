@@ -10,7 +10,6 @@ import '../widgets/festive.dart';
 import 'advent_calendar_screen.dart';
 import 'dream_gifts_screen.dart';
 import 'guess_santa_screen.dart';
-import 'hall_of_fame_screen.dart';
 import 'main_shell_screen.dart';
 import 'onboarding_screen.dart';
 import 'swipe_screen.dart';
@@ -109,9 +108,6 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
     final games = (_data!['games'] as Map<String, dynamic>? ?? {});
     final hasPicked = user['hasPicked'] == true;
     final onboardingDone = user['onboardingCompleted'] == true;
-    final points = (user['points'] as num?)?.toInt() ?? 0;
-    final rank = (user['rank'] as num?)?.toInt();
-    final nextBadge = user['nextBadge'] as Map<String, dynamic>?;
     final name = (user['name'] as String? ?? 'Friend').split(' ').first;
 
     var i = 0;
@@ -138,25 +134,8 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
                   ],
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  PointsPill(points: points, onTap: () => _open(const HallOfFameScreen())),
-                  if (rank != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Rank #$rank',
-                      style: const TextStyle(color: DesignTokens.warmGold, fontWeight: FontWeight.w700, fontSize: 12.5),
-                    ),
-                  ],
-                ],
-              ),
             ],
           )),
-          if (nextBadge != null) ...[
-            const SizedBox(height: 6),
-            enter(_NextBadge(points: points, badge: nextBadge)),
-          ],
           const SizedBox(height: 14),
           if (event != null) enter(_CountdownCard(event: event, seconds: _secondsLeft)),
           const SizedBox(height: 14),
@@ -180,13 +159,11 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
                   badge: ((games['triviaRemaining'] as num?) ?? 0) > 0 ? '${games['triviaRemaining']}' : null,
                   onTap: () => _open(const TriviaScreen())),
               _QuickAction('❓', 'Quiz', DesignTokens.redGradient,
-                  badge: onboardingDone ? null : '+pts', onTap: () => _open(const OnboardingScreen())),
+                  badge: onboardingDone ? null : 'NEW', onTap: () => _open(const OnboardingScreen())),
               _QuickAction('🕵️', 'Guess', DesignTokens.auroraGradient,
                   onTap: () => _open(const GuessSantaScreen())),
               _QuickAction('💝', 'Wishlist', DesignTokens.redGradient,
                   onTap: () => _open(const DreamGiftsScreen())),
-              _QuickAction('🏆', 'Fame', DesignTokens.goldGradient,
-                  onTap: () => _open(const HallOfFameScreen())),
             ],
           )),
           const SectionTitle('Santa\'s Workshop', emoji: '🛠️'),
@@ -214,30 +191,6 @@ class _VillageScreenState extends ConsumerState<VillageScreen> {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _NextBadge extends StatelessWidget {
-  final int points;
-  final Map<String, dynamic> badge;
-  const _NextBadge({required this.points, required this.badge});
-
-  @override
-  Widget build(BuildContext context) {
-    final threshold = (badge['pointsThreshold'] as num?)?.toInt() ?? 1;
-    final remaining = (threshold - points).clamp(0, threshold);
-    return Row(
-      children: [
-        const Icon(Icons.military_tech_rounded, size: 18, color: DesignTokens.warmGold),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            '$remaining pts to unlock “${badge['name']}”',
-            style: const TextStyle(color: DesignTokens.mutedText, fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
     );
   }
 }

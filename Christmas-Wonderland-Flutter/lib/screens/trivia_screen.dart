@@ -7,7 +7,7 @@ import '../scene/scene_controller.dart';
 import '../theme/design_tokens.dart';
 import '../widgets/festive.dart';
 
-/// Festive trivia: one shot per question, points for correct answers.
+/// Festive trivia: one shot per question.
 class TriviaScreen extends ConsumerStatefulWidget {
   const TriviaScreen({super.key});
 
@@ -66,7 +66,7 @@ class _TriviaScreenState extends ConsumerState<TriviaScreen> {
       final correct = res['correct'] == true;
       setState(() => _correct = correct);
       if (correct) {
-        celebratePoints(context, ref, (res['pointsAwarded'] as num?)?.toInt() ?? 0, label: 'Correct!');
+        celebrate(context, ref, label: 'Correct!');
       } else {
         HapticFeedback.heavyImpact();
       }
@@ -119,8 +119,6 @@ class _TriviaScreenState extends ConsumerState<TriviaScreen> {
         Row(
           children: [
             Tag('${_index + 1} / ${_questions.length}', color: DesignTokens.ice),
-            const Spacer(),
-            Tag('+${q['pointsReward']} pts', icon: Icons.star_rounded),
           ],
         ),
         const SizedBox(height: 18),

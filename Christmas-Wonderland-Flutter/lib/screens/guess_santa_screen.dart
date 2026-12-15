@@ -69,7 +69,7 @@ class _GuessSantaScreenState extends ConsumerState<GuessSantaScreen> {
       final res = await ref.read(apiClientProvider).submitGuess(candidate['id'] as int);
       if (!mounted) return;
       if (res['isCorrect'] == true) {
-        celebratePoints(context, ref, (res['pointsAwarded'] as num?)?.toInt() ?? 50, label: 'You found your Santa!');
+        celebrate(context, ref, label: 'You found your Santa!');
       } else {
         HapticFeedback.heavyImpact();
         final left = res['attemptsRemaining'];
@@ -152,8 +152,8 @@ class _GuessSantaScreenState extends ConsumerState<GuessSantaScreen> {
                     const SizedBox(height: 8),
                     Text(
                       solved
-                          ? 'You named your Santa and earned bonus points.'
-                          : 'Name your Santa correctly for +50 points.',
+                          ? 'You named your Santa. Nicely sleuthed!'
+                          : 'Use the clues below to name your Santa.',
                       style: const TextStyle(color: DesignTokens.mutedText, fontSize: 13),
                     ),
                   ],

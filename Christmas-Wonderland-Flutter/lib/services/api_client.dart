@@ -333,15 +333,6 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> getHallOfFame() async {
-    try {
-      final res = await _dio.get<Map<String, dynamic>>('/hall-of-fame');
-      return res.data ?? {};
-    } on DioException {
-      throw NetworkException('Failed to load Hall of Fame.');
-    }
-  }
-
   Future<List<Map<String, dynamic>>> getTrivia() async {
     try {
       final res = await _dio.get<List<dynamic>>('/games/trivia');

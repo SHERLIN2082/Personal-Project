@@ -10,7 +10,6 @@ import 'package:christmas_wonderland/screens/advent_calendar_screen.dart';
 import 'package:christmas_wonderland/screens/dream_gifts_screen.dart';
 import 'package:christmas_wonderland/screens/grand_reveal_screen.dart';
 import 'package:christmas_wonderland/screens/guess_santa_screen.dart';
-import 'package:christmas_wonderland/screens/hall_of_fame_screen.dart';
 import 'package:christmas_wonderland/screens/mail_screen.dart';
 import 'package:christmas_wonderland/screens/missions_screen.dart';
 import 'package:christmas_wonderland/screens/my_child_screen.dart';
@@ -28,7 +27,6 @@ void main() {
     ('my child', const Scaffold(body: MyChildScreen()), 'Bob Holly'),
     ('mail', const Scaffold(body: MailScreen()), 'Thank you, Santa!'),
     ('missions', const Scaffold(body: MissionsScreen()), 'Compliment Blizzard'),
-    ('hall of fame', const HallOfFameScreen(), 'Badges'),
     ('advent', const AdventCalendarScreen(), 'OPEN'),
     ('trivia', const TriviaScreen(), 'Rudolph'),
     ('guess', const GuessSantaScreen(), 'Masala Chai'),

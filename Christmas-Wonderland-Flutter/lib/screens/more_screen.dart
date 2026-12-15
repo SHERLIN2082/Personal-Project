@@ -10,7 +10,6 @@ import 'advent_calendar_screen.dart';
 import 'dream_gifts_screen.dart';
 import 'grand_reveal_screen.dart';
 import 'guess_santa_screen.dart';
-import 'hall_of_fame_screen.dart';
 import 'onboarding_screen.dart';
 import 'trivia_screen.dart';
 
@@ -27,7 +26,6 @@ class MoreScreen extends ConsumerWidget {
       const _Tile('📅', 'Advent', 'Open today\'s door', DesignTokens.greenGradient, AdventCalendarScreen()),
       const _Tile('🧠', 'Trivia', 'Festive brain teasers', DesignTokens.iceGradient, TriviaScreen()),
       const _Tile('🕵️', 'Guess Santa', 'Unmask your Santa', DesignTokens.auroraGradient, GuessSantaScreen()),
-      const _Tile('🏆', 'Hall of Fame', 'Leaderboard & badges', DesignTokens.goldGradient, HallOfFameScreen()),
       const _Tile('✨', 'Grand Reveal', 'The big moment', DesignTokens.redGradient, GrandRevealScreen()),
       const _Tile('❓', 'North Pole Quiz', 'Help your Santa', DesignTokens.greenGradient, OnboardingScreen()),
       if (isAdmin)
@@ -136,7 +134,7 @@ class MoreScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Leaving the North Pole?'),
-        content: const Text('You can sign back in any time. Your pick and points stay safe.'),
+        content: const Text('You can sign back in any time. Your pick stays safe.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
           ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),

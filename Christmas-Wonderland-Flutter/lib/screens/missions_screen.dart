@@ -59,9 +59,9 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
   Future<void> _complete(Map<String, dynamic> m) async {
     setState(() => _completing = m['id'] as int);
     try {
-      final pts = await ref.read(apiClientProvider).completeMission(m['id'] as int);
+      await ref.read(apiClientProvider).completeMission(m['id'] as int);
       if (!mounted) return;
-      celebratePoints(context, ref, pts, label: 'Mission complete!');
+      celebrate(context, ref, label: 'Mission complete!');
       await _load();
     } catch (_) {
       if (mounted) showFestiveSnack(context, 'Couldn\'t complete that mission.', error: true);
@@ -76,7 +76,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
       final pts = await ref.read(apiClientProvider).completeTask(t['id'] as int);
       if (!mounted) return;
       if (pts > 0) {
-        celebratePoints(context, ref, pts, label: 'Task complete!');
+        celebrate(context, ref, label: 'Task complete!');
       } else {
         showFestiveSnack(context, 'Task marked as done. ✅');
       }
@@ -113,7 +113,6 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
     final today = _missions.where(_isToday).toList();
     final past = _missions.where((m) => !_isToday(m)).toList();
     final done = _missions.where(_isDone).length;
-    final earned = _missions.where(_isDone).fold<int>(0, (sum, m) => sum + ((m['pointsReward'] as num?)?.toInt() ?? 0));
     final tasksDone = _tasks.where((t) => t['done'] == true).length;
 
     return RefreshIndicator(
@@ -134,7 +133,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
               children: [
                 _Stat(value: '$done', label: 'completed', emoji: '✅'),
                 Container(width: 1, height: 40, color: Colors.white12),
-                _Stat(value: '$earned', label: 'points earned', emoji: '⭐'),
+                _Stat(value: '$tasksDone', label: 'tasks done', emoji: '📋'),
                 Container(width: 1, height: 40, color: Colors.white12),
                 _Stat(value: '${_missions.length}', label: 'missions', emoji: '🗺️'),
               ],
@@ -198,7 +197,7 @@ class _MissionsScreenState extends ConsumerState<MissionsScreen> {
                       else
                         TextButton(
                           onPressed: _completing == null ? () => _complete(past[i]) : null,
-                          child: Text('+${past[i]['pointsReward']}'),
+                          child: const Text('Did it'),
                         ),
                     ],
                   ),
@@ -269,8 +268,6 @@ class _TodayMission extends StatelessWidget {
                   .moveY(begin: 0, end: -4, duration: 1.seconds),
               const Spacer(),
               Tag(mission['category'] as String? ?? 'Mission', color: DesignTokens.ice),
-              const SizedBox(width: 6),
-              Tag('+${mission['pointsReward']} pts', icon: Icons.star_rounded),
             ],
           ),
           const SizedBox(height: 12),
@@ -330,7 +327,6 @@ class _TaskCard extends StatelessWidget {
     final done = task['done'] == true;
     final overdue = task['overdue'] == true;
     final due = task['dueAt'] as String?;
-    final points = (task['pointsReward'] as num?)?.toInt() ?? 0;
     final description = (task['description'] as String?) ?? '';
 
     return FrostedCard(
@@ -352,7 +348,6 @@ class _TaskCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (points > 0) Tag('+$points pts', icon: Icons.star_rounded),
             ],
           ),
           const SizedBox(height: 4),

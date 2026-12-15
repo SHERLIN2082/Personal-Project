@@ -52,6 +52,7 @@ void main() {
     await _pumpMore(tester, 'user');
     expect(find.text('Dream Gifts'), findsWidgets);
     expect(find.textContaining('Admin'), findsNothing);
+    expect(find.text('Hall of Fame'), findsNothing);
   });
 
   testWidgets('people with no role do not see the Admin Console', (tester) async {
@@ -63,7 +64,7 @@ void main() {
   testWidgets('admins see the Admin Console and every employee feature', (tester) async {
     await _pumpMore(tester, 'admin');
     expect(find.text('Admin Console'), findsWidgets);
-    for (final t in ['Dream Gifts', 'Advent', 'Trivia', 'Guess Santa', 'Hall of Fame', 'Grand Reveal']) {
+    for (final t in ['Dream Gifts', 'Advent', 'Trivia', 'Guess Santa', 'Grand Reveal']) {
       expect(find.text(t), findsWidgets, reason: t);
     }
   });

@@ -79,7 +79,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       final pts = await ref.read(apiClientProvider).submitOnboardingAnswers(payload);
       if (!mounted) return;
       if (pts > 0) {
-        celebratePoints(context, ref, pts, label: 'Quiz complete!');
+        celebrate(context, ref, label: 'Quiz complete!');
       } else {
         showFestiveSnack(context, 'Answers updated!');
       }
@@ -138,8 +138,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Tag('+${q['pointsReward'] ?? 0} pts', icon: Icons.star_rounded),
-                    const SizedBox(height: 12),
                     Text(q['questionText'] as String, style: DesignTokens.display(34)),
                     const SizedBox(height: 22),
                     for (var o = 0; o < options.length; o++)

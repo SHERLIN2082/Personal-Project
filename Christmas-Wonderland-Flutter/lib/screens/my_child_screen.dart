@@ -422,10 +422,9 @@ class _ChildTasksState extends ConsumerState<_ChildTasks> {
   }
 
   Future<void> _add() async {
-    final points = (_data?['pointsPerTask'] as num?)?.toInt() ?? 10;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => _NewChildTaskDialog(childName: widget.childName, points: points),
+      builder: (_) => _NewChildTaskDialog(childName: widget.childName),
     );
     if (created == true && mounted) {
       ref.read(sceneProvider.notifier).burst(3);
@@ -476,7 +475,6 @@ class _ChildTasksState extends ConsumerState<_ChildTasks> {
       );
     }
     final tasks = ((d['tasks'] as List?) ?? const []).cast<Map<String, dynamic>>();
-    final points = (d['pointsPerTask'] as num?)?.toInt() ?? 10;
     final maxOpen = (d['maxOpen'] as num?)?.toInt() ?? 5;
     final canAdd = d['canAddMore'] == true;
     final first = widget.childName.split(' ').first;
@@ -486,8 +484,8 @@ class _ChildTasksState extends ConsumerState<_ChildTasks> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Set little challenges for $first. Each one is worth $points points when they finish it, '
-            'and they won\'t know it\'s from you.',
+            'Set little challenges for $first. They\'ll see them on their Missions tab '
+            'and won\'t know they\'re from you.',
             style: const TextStyle(color: DesignTokens.mutedText, fontSize: 13, height: 1.4),
           ),
           if (tasks.isNotEmpty) const SizedBox(height: 8),
@@ -534,8 +532,7 @@ class _ChildTasksState extends ConsumerState<_ChildTasks> {
 
 class _NewChildTaskDialog extends ConsumerStatefulWidget {
   final String childName;
-  final int points;
-  const _NewChildTaskDialog({required this.childName, required this.points});
+  const _NewChildTaskDialog({required this.childName});
 
   @override
   ConsumerState<_NewChildTaskDialog> createState() => _NewChildTaskDialogState();
@@ -611,8 +608,6 @@ class _NewChildTaskDialogState extends ConsumerState<_NewChildTaskDialog> {
                   icon: const Icon(Icons.event_rounded),
                   label: Text(_due == null ? 'Add a due date' : 'Due ${_day(_due!.toIso8601String())}'),
                 ),
-                const Spacer(),
-                Tag('+${widget.points} pts', icon: Icons.star_rounded),
               ],
             ),
             if (_error != null)
