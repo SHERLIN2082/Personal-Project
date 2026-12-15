@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../config/app_config.dart';
@@ -128,7 +129,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState.unauthenticated(errorMessage: e.message);
     } on NetworkException catch (e) {
       state = AuthState.unauthenticated(errorMessage: e.message);
-    } catch (_) {
+    } on PlatformException catch (e) {
+      // Google's own failure (e.g. "ApiException: 10" = the app's package
+      // name / SHA-1 isn't registered as an Android OAuth client).
+      debugPrint('Google sign-in failed: ${e.code} ${e.message}');
+      state = AuthState.unauthenticated(
+        errorMessage: 'Google sign-in failed (${e.code}: ${e.message}).',
+      );
+    } catch (e) {
+      debugPrint('Sign-in failed: $e');
       state = const AuthState.unauthenticated(
         errorMessage: 'Sign-in failed. Please try again.',
       );
