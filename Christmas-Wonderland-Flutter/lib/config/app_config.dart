@@ -10,6 +10,6 @@ class AppConfig {
   /// backend's GOOGLE_CLIENT_ID. Not a secret: Google sends it to every browser.
   static const String googleWebClientId = String.fromEnvironment(
     'GOOGLE_WEB_CLIENT_ID',
-    defaultValue: '83436427086-ebjpi3596j7853ot1o52pg3dvj1fk32h.apps.googleusercontent.com',
+    defaultValue: '83436427086-7716v0gehanivdasj06uvvaue8kr3b84.apps.googleusercontent.com',
   );
 }
