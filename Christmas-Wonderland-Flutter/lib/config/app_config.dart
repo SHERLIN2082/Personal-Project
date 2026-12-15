@@ -3,7 +3,7 @@ class AppConfig {
   /// `--dart-define=API_BASE_URL=http://localhost:3000`.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://personal-project-iota-nine.vercel.app',
+    defaultValue: 'https://personal-project-three-ecru.vercel.app',
   );
 
   /// Google OAuth "Web application" client ID. It must be the same as the
