@@ -3,7 +3,7 @@
     "short_name": "Wonderland",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#A00C24",
+    "background_color": "#145E36",
     "theme_color": "#A00C24",
     "description": "Christmas Wonderland: the company Secret Santa.",
     "orientation": "portrait-primary",
