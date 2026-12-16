@@ -101,7 +101,7 @@ npm run build      # or: npm run watch
 
 Fonts (Mountains of Christmas, Quicksand) are bundled under `assets/fonts/` with their licences.
 
-The app talks to the deployed API at `https://personal-project-gilt-nu.vercel.app` by default, so `API_BASE_URL` is optional. To use a local backend instead, pass it explicitly:
+The app talks to the deployed API at `https://personal-project-ashen-two.vercel.app` by default, so `API_BASE_URL` is optional. To use a local backend instead, pass it explicitly:
 
 ```bash
 cd Christmas-Wonderland-Flutter
